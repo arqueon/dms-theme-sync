@@ -71,5 +71,12 @@ grep -Fq '"applyFontScale": root.applyFontScale' "$service"
 grep -Fq 'settingKey: "applyFontScale"' "$settings"
 grep -Fq '"value": "low"' "$settings"
 grep -Fq '"value": "medium"' "$settings"
+grep -Fq 'readonly property bool dux22TiledAppIcons:' "$settings"
+grep -Fq 'visible: typeof SettingsData.iconTileColor !== "undefined" && root.dux22TiledAppIcons' "$settings"
+grep -Fq 'SettingsData.iconColorSource' "$settings"
+grep -Fq 'SettingsData.iconTileStyle' "$settings"
+grep -Fq 'SettingsData.iconTileTone' "$settings"
+grep -Fq 'SettingsData.iconOwnTone' "$settings"
+grep -Fq '"iconColorSource":' "$service"
 
 printf 'ui capability contract: ok\n'

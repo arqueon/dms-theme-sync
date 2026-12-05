@@ -740,6 +740,33 @@ if [[ -n $PAPIRUS ]]; then
         || { printf 'Overlay signature does not describe its source and colour\n' >&2; exit 1; }
     [[ $(readlink "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-red") == "Papirus-Dark-DankFolders" ]] \
         || { printf 'Hidden colour-tagged Qt icon alias symlink was not created\n' >&2; exit 1; }
+    [[ $(stat -c %a "$OVERLAY") == "755" ]] \
+        || { printf 'Overlay directory permissions are not 755 (got %s)\n' "$(stat -c %a "$OVERLAY")" >&2; exit 1; }
+    assert_line "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" "icon_theme=.Papirus-Dark-DankFolders-red"
+
+    # Switching accent colour must keep the previous hidden Qt alias pointed at
+    # the newly swapped overlay until reload-application-theme.sh prunes it after
+    # qt6ct's 3-second timer, so KIconLoader and Dux Files never hit a deleted theme.
+    printf '@define-color accent_bg_color #3584e4;\n' \
+        > "$XDG_CONFIG_HOME/gtk-4.0/dank-colors.css"
+    run_folder --sync-folder-color true >/dev/null
+    [[ $(readlink "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-blue") == "Papirus-Dark-DankFolders" ]] \
+        || { printf 'New blue Qt icon alias symlink was not created\n' >&2; exit 1; }
+    [[ $(readlink "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-red") == "Papirus-Dark-DankFolders" ]] \
+        || { printf 'Previous red Qt icon alias was deleted prematurely before qt6ct reload window\n' >&2; exit 1; }
+    assert_line "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" "icon_theme=.Papirus-Dark-DankFolders-blue"
+    PATH="$RELOAD_BIN:$PATH" DMS_THEME_RELOAD_PRUNE_NOW=1 DMS_THEME_RELOAD_TEST_LOG="$TMP/reload-prune.log" \
+        "$ROOT/scripts/reload-application-theme.sh" >/dev/null
+    [[ ! -L "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-red" ]] \
+        || { printf 'reload-application-theme.sh did not prune stale red Qt icon alias\n' >&2; exit 1; }
+    [[ -L "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-blue" ]] \
+        || { printf 'reload-application-theme.sh pruned the active blue Qt icon alias\n' >&2; exit 1; }
+    # Switch back to red for the assertions below
+    printf '@define-color accent_bg_color #e25252;\n' \
+        > "$XDG_CONFIG_HOME/gtk-4.0/dank-colors.css"
+    run_folder --sync-folder-color true >/dev/null
+    PATH="$RELOAD_BIN:$PATH" DMS_THEME_RELOAD_PRUNE_NOW=1 DMS_THEME_RELOAD_TEST_LOG="$TMP/reload-prune2.log" \
+        "$ROOT/scripts/reload-application-theme.sh" >/dev/null
     assert_line "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" "icon_theme=.Papirus-Dark-DankFolders-red"
     # Papirus reaches its folder icons through ~220 relative aliases per size.
     # GTK apps ask for `folder`; KDE apps ask for `inode-directory`. Carry only

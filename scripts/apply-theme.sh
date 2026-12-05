@@ -148,8 +148,10 @@ niri_dms_active_color() {
 
 dms_cache_color() {
     local role=$1 cache_file found=""
+    local state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
     for cache_file in "$XDG_CACHE_HOME/dms/dms-colors.json" \
-                      "$XDG_CACHE_HOME/DankMaterialShell/dms-colors.json"; do
+                      "$XDG_CACHE_HOME/DankMaterialShell/dms-colors.json" \
+                      "$state_home/dms/dms-colors.json"; do
         [[ -f $cache_file ]] || continue
         found=$(awk -v mode="$MODE" -v role="$role" '
             { buf = buf " " $0 }
@@ -1047,6 +1049,10 @@ build_folder_overlay() {
         done
     } > "$build/index.theme"
 
+    # mktemp -d creates 0700 directories; grant 0755 so Flatpaks and sandboxed
+    # icon consumers under the session can traverse the overlay cleanly.
+    chmod 755 "$build"
+
     # Do not expose a half-built active theme. KDE can re-read icon metadata at
     # any moment, especially when the QML side broadcasts iconChanged. Modern
     # coreutils can exchange two directories with one renameat2 operation; the
@@ -1213,8 +1219,16 @@ if [[ $SYNC_FOLDER_COLOR == true && -n $folder_base ]]; then
             # accent change.
             qt_icon_alias=".${overlay_dir##*/}-${color}"
             ln -sfn "${overlay_dir##*/}" "$icons_home/$qt_icon_alias"
+            # Keep previous colour-tagged aliases pointed at the newly swapped
+            # overlay while qt5ct/qt6ct's 3-second ThemeChange timer is pending.
+            # Deleting them immediately breaks KIconLoader.iconChanged for
+            # processes still holding the previous QIcon::themeName() (logging
+            # "Icon theme ... not found" and leaving Qt6 apps like Dux Files
+            # painting stale cached folders when iconThemeRevision advances).
+            # reload-application-theme.sh sweeps stale aliases after the window.
             for stale_alias in "$icons_home/."*"$OVERLAY_SUFFIX"-*; do
-                [[ -L $stale_alias && ${stale_alias##*/} != "$qt_icon_alias" ]] && rm -f "$stale_alias"
+                [[ -L $stale_alias && ${stale_alias##*/} != "$qt_icon_alias" ]] || continue
+                ln -sfn "${overlay_dir##*/}" "$stale_alias"
             done
             if [[ $ICON_THEME == "${overlay_dir##*/}" || $ICON_THEME == "$folder_base" ]]; then
                 QT_ICON_THEME=$qt_icon_alias

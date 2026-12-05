@@ -100,10 +100,12 @@ PluginSettings {
         return o.label;
     })
     readonly property bool dms21: typeof SettingsData.interfaceStyle !== "undefined" || typeof SettingsData.density !== "undefined"
-    // Dux 2.2 ships its own icon-folder and cursor-theme pipeline; while it is
-    // present, the plugin's folder-color overlay and Bibata variant picking
-    // defer to it automatically.
+    // Dux 2.2 ships its own icon-folder pipeline; while it is present, the
+    // plugin's folder-color overlay defers to it automatically.
     readonly property bool dux22Icons: typeof SettingsData.iconFolderRecolor !== "undefined"
+    readonly property bool dux22ColorAppIcons: !SettingsData.iconAppStyle || SettingsData.iconAppStyle === "color"
+    readonly property bool dux22TiledAppIcons: dux22ColorAppIcons || SettingsData.iconAppStyle === "tinted"
+    readonly property bool dux22TileStyled: dux22TiledAppIcons && (SettingsData.iconTileColor === "app" || (SettingsData.iconTileColor === "edge" && SettingsData.iconAppStyle === "tinted"))
     readonly property bool interfaceStyleAvailable: typeof SettingsData.interfaceStyle !== "undefined"
     readonly property bool densityAvailable: typeof SettingsData.density !== "undefined"
     readonly property bool sectionDividerAvailable: typeof SettingsData.sectionDividerOpacity !== "undefined"
@@ -2659,7 +2661,7 @@ PluginSettings {
 
             StyledText {
                 width: parent.width
-                visible: typeof SettingsData.iconTileColor !== "undefined" && SettingsData.iconAppStyle !== "color"
+                visible: typeof SettingsData.iconTileColor !== "undefined" && root.dux22TiledAppIcons
                 text: "Tile color"
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.surfaceVariantText
@@ -2667,13 +2669,78 @@ PluginSettings {
 
             DDropdown {
                 width: parent.width
-                visible: typeof SettingsData.iconTileColor !== "undefined" && SettingsData.iconAppStyle !== "color"
+                visible: typeof SettingsData.iconTileColor !== "undefined" && root.dux22TiledAppIcons
                 options: ["Theme", "App color", "Edge Match", "Ring"]
                 optionValues: ["theme", "app", "edge", "ring"]
                 currentValue: SettingsData.iconTileColor || "edge"
                 onValueChanged: function(value) {
                     if (value && value !== SettingsData.iconTileColor)
                         SettingsData.set("iconTileColor", value);
+                }
+            }
+
+            StyledText {
+                width: parent.width
+                visible: typeof SettingsData.iconColorSource !== "undefined" && root.dux22TiledAppIcons && (SettingsData.iconTileColor === "app" || SettingsData.iconTileColor === "edge" || SettingsData.iconTileColor === "ring")
+                text: "App color"
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+            }
+
+            DDropdown {
+                width: parent.width
+                visible: typeof SettingsData.iconColorSource !== "undefined" && root.dux22TiledAppIcons && (SettingsData.iconTileColor === "app" || SettingsData.iconTileColor === "edge" || SettingsData.iconTileColor === "ring")
+                options: ["Best match", "Most common"]
+                optionValues: ["score", "common"]
+                currentValue: SettingsData.iconColorSource || "score"
+                onValueChanged: function(value) {
+                    if (value && value !== SettingsData.iconColorSource)
+                        SettingsData.set("iconColorSource", value);
+                }
+            }
+
+            StyledText {
+                width: parent.width
+                visible: typeof SettingsData.iconTileStyle !== "undefined" && root.dux22TileStyled
+                text: "Tile style"
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+            }
+
+            DDropdown {
+                width: parent.width
+                visible: typeof SettingsData.iconTileStyle !== "undefined" && root.dux22TileStyled
+                options: ["Tonal", "Vivid", "Muted"]
+                optionValues: ["tonal", "content", "neutral"]
+                currentValue: SettingsData.iconTileStyle || "tonal"
+                onValueChanged: function(value) {
+                    if (value && value !== SettingsData.iconTileStyle)
+                        SettingsData.set("iconTileStyle", value);
+                }
+            }
+
+            DToggle {
+                width: parent.width
+                visible: typeof SettingsData.iconTileTone !== "undefined"
+                text: "Custom tile tone"
+                description: "Override the automatic tile lightness behind each Dux icon."
+                checked: Number(SettingsData.iconTileTone) >= 0
+                onToggled: function(isChecked) {
+                    SettingsData.set("iconTileTone", isChecked ? 50 : -1);
+                }
+            }
+
+            DSlider {
+                id: iconTileToneSlider
+
+                width: parent.width
+                visible: typeof SettingsData.iconTileTone !== "undefined" && Number(SettingsData.iconTileTone) >= 0
+                minimum: 0
+                maximum: 100
+                wheelEnabled: false
+                value: Math.max(0, Number(SettingsData.iconTileTone || 0))
+                onSliderDragFinished: function(finalValue) {
+                    SettingsData.set("iconTileTone", Math.round(finalValue));
                 }
             }
 
@@ -2694,6 +2761,31 @@ PluginSettings {
                 onValueChanged: function(value) {
                     if (value && value !== SettingsData.iconFileStyle)
                         SettingsData.set("iconFileStyle", value);
+                }
+            }
+
+            DToggle {
+                width: parent.width
+                visible: typeof SettingsData.iconOwnTone !== "undefined" && root.dux22ColorAppIcons
+                text: "Custom Dux app tone"
+                description: "Override the automatic shade of Dux Labs app art on its tile."
+                checked: Number(SettingsData.iconOwnTone) >= 0
+                onToggled: function(isChecked) {
+                    SettingsData.set("iconOwnTone", isChecked ? 70 : -1);
+                }
+            }
+
+            DSlider {
+                id: iconOwnToneSlider
+
+                width: parent.width
+                visible: typeof SettingsData.iconOwnTone !== "undefined" && root.dux22ColorAppIcons && Number(SettingsData.iconOwnTone) >= 0
+                minimum: 40
+                maximum: 98
+                wheelEnabled: false
+                value: Math.max(40, Number(SettingsData.iconOwnTone || 40))
+                onSliderDragFinished: function(finalValue) {
+                    SettingsData.set("iconOwnTone", Math.round(finalValue));
                 }
             }
 
