@@ -472,7 +472,7 @@ PluginComponent {
     Timer {
         id: applyDebounce
 
-        interval: 700
+        interval: 250
         repeat: false
         onTriggered: root.runApply()
     }

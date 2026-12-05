@@ -967,6 +967,120 @@ catppuccin_flavor_for_mode() {
 
 nearest_folder_color() {
     local places=$1 accent=$2 ah ac best d
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$places" "$accent" "${GTK_THEME,,}" "$MODE" <<'PYEOF'
+import math, os, re, sys
+
+places, accent, gtk_theme, mode = sys.argv[1:5]
+FILL_RE = re.compile(r'fill:(#[0-9a-fA-F]{6})')
+PLAIN_EXCL = {"nordic", "yaru", "breeze", "adwaita", "black", "white"}
+
+def hue_chroma(hex_str):
+    h = hex_str.lstrip("#")
+    r, g, b = int(h[0:2], 16) / 255.0, int(h[2:4], 16) / 255.0, int(h[4:6], 16) / 255.0
+    r = r / 12.92 if r <= 0.04045 else ((r + 0.055) / 1.055) ** 2.4
+    g = g / 12.92 if g <= 0.04045 else ((g + 0.055) / 1.055) ** 2.4
+    b = b / 12.92 if b <= 0.04045 else ((b + 0.055) / 1.055) ** 2.4
+    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+    y = (0.2126 * r + 0.7152 * g + 0.0722 * b)
+    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+    x = x ** (1.0 / 3.0) if x > 0.008856 else 7.787 * x + 16.0 / 116.0
+    y = y ** (1.0 / 3.0) if y > 0.008856 else 7.787 * y + 16.0 / 116.0
+    z = z ** (1.0 / 3.0) if z > 0.008856 else 7.787 * z + 16.0 / 116.0
+    A, B = 500.0 * (x - y), 200.0 * (y - z)
+    hue = math.atan2(B, A) * 57.2957795
+    if hue < 0:
+        hue += 360.0
+    return round(hue, 3), round(math.hypot(A, B), 3)
+
+def svg_fills(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            return set(FILL_RE.findall(f.read()))
+    except OSError:
+        return set()
+
+def dominant_fill(path, exclude=None):
+    best, best_c = "", -1.0
+    for hex_c in sorted(svg_fills(path)):
+        if exclude and hex_c in exclude:
+            continue
+        _, c = hue_chroma(hex_c)
+        if c > best_c:
+            best, best_c = hex_c, c
+    return best
+
+def hue_dist(a, b):
+    d = (b - a + 180.0) % 360.0 - 180.0
+    return abs(d)
+
+ah, ac = hue_chroma(accent)
+if ac < 12:
+    sys.stdout.write("grey")
+    sys.exit(0)
+
+try:
+    entries = sorted(os.listdir(places))
+except OSError:
+    sys.exit(0)
+entry_set = set(entries)
+
+candidates = []
+for fn in entries:
+    if fn.startswith("folder-") and fn.endswith(".svg"):
+        name = fn[7:-4]
+        if f"folder-{name}-documents.svg" in entry_set:
+            candidates.append((name, os.path.join(places, fn)))
+
+if gtk_theme.startswith("catppuccin"):
+    flavor = "latte" if mode == "light" else "mocha"
+    prefix = f"cat-{flavor}-"
+    cat_cands = [(n, p) for n, p in candidates if n.startswith(prefix)]
+    if cat_cands:
+        paper = None
+        for _, p in cat_cands:
+            fills = svg_fills(p)
+            paper = fills if paper is None else (paper & fills)
+        if paper:
+            best, bestd = "", 999.0
+            for n, p in cat_cands:
+                hx = dominant_fill(p, paper)
+                if not hx:
+                    continue
+                h, _ = hue_chroma(hx)
+                d = hue_dist(ah, h)
+                if d < bestd:
+                    best, bestd = n, d
+            if best:
+                sys.stdout.write(best)
+                sys.exit(0)
+
+def match_palette(plain_only):
+    best, bestd, bestc = "", 999.0, -1.0
+    for name, path in candidates:
+        if plain_only and ("-" in name or name in PLAIN_EXCL):
+            continue
+        hx = dominant_fill(path)
+        if not hx:
+            continue
+        h, c = hue_chroma(hx)
+        if c < 12:
+            continue
+        d = hue_dist(ah, h)
+        if d < bestd - 5.0 or (d <= bestd + 5.0 and c > bestc):
+            best, bestd, bestc = name, d, c
+    return best, bestd
+
+best, d = match_palette(True)
+if best and d <= 30.0:
+    sys.stdout.write(best)
+    sys.exit(0)
+best, _ = match_palette(False)
+if best:
+    sys.stdout.write(best)
+PYEOF
+        return 0
+    fi
     read -r ah ac <<<"$(hue_chroma "$accent")"
     awk -v c="$ac" 'BEGIN{exit !(c < 12)}' && { printf 'grey'; return 0; }
     if [[ ${GTK_THEME,,} == catppuccin* ]]; then
@@ -998,56 +1112,150 @@ build_folder_overlay() {
     mkdir -p "$(dirname "$out")"
     build=$(mktemp -d "$(dirname "$out")/.${theme_name}.tmp.XXXXXX") || return 1
     local -a dirs=()
-    while IFS= read -r places; do
-        size=$(basename "$(dirname "$places")")
-        local made=false
-        for prefix in folder user; do
-            for src in "$places/$prefix-$color"{-*,}.svg; do
-                [[ -e $src ]] || continue
-                name=$(basename "$src" .svg)
-                if [[ $name == "$prefix-$color" ]]; then target=$prefix
-                else target=${name/$prefix-$color-/$prefix-}; fi
-                mkdir -p "$build/$size/places"
-                ln -sfn "$src" "$build/$size/places/$target.svg"
-                made=true
-            done
-        done
-        # Papirus reaches the folder icons through ~220 aliases per size:
-        # inode-directory.svg -> folder.svg, gtk-directory.svg -> folder.svg,
-        # desktop.svg -> user-desktop.svg, and so on. They are *relative*
-        # symlinks, so an alias we do not carry over resolves inside the base
-        # theme and paints the base colour. That is how GTK apps (which ask for
-        # `folder`) and KDE apps (which ask for `inode-directory`) end up with
-        # two different folder colours on the same desktop.
-        if $made; then
-            local alias_src alias_name alias_target
-            # No -L here: it would dereference the very symlinks we are looking for.
-            while IFS= read -r alias_src; do
-                alias_name=$(basename "$alias_src")
-                alias_target=$(readlink "$alias_src")
-                [[ $alias_target == */* ]] && continue          # not a sibling alias
-                [[ -e $build/$size/places/$alias_target ]] || continue
-                ln -sfn "$alias_target" "$build/$size/places/$alias_name"
-            done < <(find "$places/" -maxdepth 1 -type l \
-                        \( -lname 'folder*' -o -lname 'user*' \) 2>/dev/null)
-        fi
-        $made && dirs+=("$size/places")
-    done < <(find -L "$base" -mindepth 2 -maxdepth 2 -type d -name places | sort)
-    (( ${#dirs[@]} )) || { rm -rf "$build"; return 1; }
+    if command -v python3 >/dev/null 2>&1; then
+        if ! python3 - "$base" "$color" "$build" "$theme_name" "$desired_signature" <<'PYEOF'
+import os, sys
 
-    {
-        printf '[Icon Theme]\nName=%s\n' "$theme_name"
-        printf 'Comment=Folder accent overlay generated by dms-theme-sync\n'
-        printf 'X-DmsThemeSync-Signature=%s\n' "$desired_signature"
-        printf 'Inherits=%s,hicolor\n' "$(basename "$base")"
-        printf 'Directories=%s\n\n' "$(IFS=,; printf '%s' "${dirs[*]}")"
-        local d sz scale
-        for d in "${dirs[@]}"; do
-            sz=${d%%/*}; scale=1
-            case "$sz" in *@*x) scale=${sz##*@}; scale=${scale%x}; sz=${sz%@*};; esac
-            printf '[%s]\nSize=%s\nScale=%s\nContext=Places\nType=Fixed\n\n' "$d" "${sz%%x*}" "$scale"
-        done
-    } > "$build/index.theme"
+base, color, build, theme_name, desired_signature = sys.argv[1:6]
+dirs = []
+try:
+    size_entries = sorted(os.listdir(base))
+except OSError:
+    sys.exit(1)
+
+for size in size_entries:
+    places = os.path.join(base, size, "places")
+    if not os.path.isdir(places):
+        continue
+    out_places = os.path.join(build, size, "places")
+    made = False
+    try:
+        files = sorted(os.listdir(places))
+    except OSError:
+        continue
+    created = set()
+    for fn in files:
+        if not fn.endswith(".svg"):
+            continue
+        stem = fn[:-4]
+        target = None
+        for prefix in ("folder", "user"):
+            exact = f"{prefix}-{color}"
+            dash = f"{prefix}-{color}-"
+            if stem == exact:
+                target = prefix
+                break
+            if stem.startswith(dash):
+                target = f"{prefix}-{stem[len(dash):]}"
+                break
+        if target is None:
+            continue
+        src = os.path.join(places, fn)
+        if not os.path.exists(src):
+            continue
+        if not made:
+            os.makedirs(out_places, exist_ok=True)
+            made = True
+        dest = os.path.join(out_places, target + ".svg")
+        if os.path.lexists(dest):
+            os.unlink(dest)
+        os.symlink(src, dest)
+        created.add(target + ".svg")
+
+    if made:
+        for fn in files:
+            src = os.path.join(places, fn)
+            if not os.path.islink(src):
+                continue
+            try:
+                link_target = os.readlink(src)
+            except OSError:
+                continue
+            if "/" in link_target:
+                continue
+            if not (link_target.startswith("folder") or link_target.startswith("user")):
+                continue
+            if link_target not in created:
+                continue
+            dest = os.path.join(out_places, fn)
+            if os.path.lexists(dest):
+                os.unlink(dest)
+            os.symlink(link_target, dest)
+        dirs.append(f"{size}/places")
+
+if not dirs:
+    sys.exit(1)
+
+lines = [
+    "[Icon Theme]",
+    f"Name={theme_name}",
+    "Comment=Folder accent overlay generated by dms-theme-sync",
+    f"X-DmsThemeSync-Signature={desired_signature}",
+    f"Inherits={os.path.basename(base)},hicolor",
+    f"Directories={','.join(dirs)}",
+    "",
+]
+for d in dirs:
+    sz = d.split("/", 1)[0]
+    scale = "1"
+    if "@" in sz and sz.endswith("x"):
+        sz_part, scale_part = sz.rsplit("@", 1)
+        scale = scale_part[:-1]
+        sz = sz_part
+    px = sz.split("x", 1)[0]
+    lines.extend([f"[{d}]", f"Size={px}", f"Scale={scale}", "Context=Places", "Type=Fixed", ""])
+
+with open(os.path.join(build, "index.theme"), "w", encoding="utf-8") as f:
+    f.write("\n".join(lines) + "\n")
+PYEOF
+        then
+            rm -rf "$build"
+            return 1
+        fi
+    else
+        while IFS= read -r places; do
+            size=$(basename "$(dirname "$places")")
+            local made=false
+            for prefix in folder user; do
+                for src in "$places/$prefix-$color"{-*,}.svg; do
+                    [[ -e $src ]] || continue
+                    name=$(basename "$src" .svg)
+                    if [[ $name == "$prefix-$color" ]]; then target=$prefix
+                    else target=${name/$prefix-$color-/$prefix-}; fi
+                    mkdir -p "$build/$size/places"
+                    ln -sfn "$src" "$build/$size/places/$target.svg"
+                    made=true
+                done
+            done
+            if $made; then
+                local alias_src alias_name alias_target
+                while IFS= read -r alias_src; do
+                    alias_name=$(basename "$alias_src")
+                    alias_target=$(readlink "$alias_src")
+                    [[ $alias_target == */* ]] && continue
+                    [[ -e $build/$size/places/$alias_target ]] || continue
+                    ln -sfn "$alias_target" "$build/$size/places/$alias_name"
+                done < <(find "$places/" -maxdepth 1 -type l \
+                            \( -lname 'folder*' -o -lname 'user*' \) 2>/dev/null)
+            fi
+            $made && dirs+=("$size/places")
+        done < <(find -L "$base" -mindepth 2 -maxdepth 2 -type d -name places | sort)
+        (( ${#dirs[@]} )) || { rm -rf "$build"; return 1; }
+
+        {
+            printf '[Icon Theme]\nName=%s\n' "$theme_name"
+            printf 'Comment=Folder accent overlay generated by dms-theme-sync\n'
+            printf 'X-DmsThemeSync-Signature=%s\n' "$desired_signature"
+            printf 'Inherits=%s,hicolor\n' "$(basename "$base")"
+            printf 'Directories=%s\n\n' "$(IFS=,; printf '%s' "${dirs[*]}")"
+            local d sz scale
+            for d in "${dirs[@]}"; do
+                sz=${d%%/*}; scale=1
+                case "$sz" in *@*x) scale=${sz##*@}; scale=${scale%x}; sz=${sz%@*};; esac
+                printf '[%s]\nSize=%s\nScale=%s\nContext=Places\nType=Fixed\n\n' "$d" "${sz%%x*}" "$scale"
+            done
+        } > "$build/index.theme"
+    fi
 
     # mktemp -d creates 0700 directories; grant 0755 so Flatpaks and sandboxed
     # icon consumers under the session can traverse the overlay cleanly.
