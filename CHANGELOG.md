@@ -1,5 +1,17 @@
 # Change history
 
+## 0.18.3 — 2026-12-05
+
+- **Live folder-icon hot-reload for Dux Files (and Qt6/qt6ct-kde apps) without touching Dux Files.**
+  - `scripts/apply-theme.sh` keeps previous `.*-DankFolders-*` alias symlinks pointed at the freshly swapped overlay through `qt6ct`'s 3-second `ThemeChange` debounce window and sets `0755` permissions on generated overlays, eliminating `kf.iconthemes: Icon theme "... not found"` warnings and stale cached folder pixmaps when `Quickshell.iconThemeRevision` advances.
+  - `scripts/reload-application-theme.sh` brackets `qt6ct`'s 3-second timer with `KIconLoader.iconChanged` waves (`2.2 s` / `3.3 s`) and prunes stale aliases once `qt6ct.conf` has settled.
+- **Faster wallpaper-change sync and border/icon responsiveness.**
+  - Added single-process `python3` fast-paths (with pure-bash fallbacks) for `nearest_folder_color()` and `build_folder_overlay()`, cutting `--dry-run` wall time from ~4.7 s to ~0.55 s and lowering `applyDebounce` in `ThemeSyncService.qml` from `700 ms` to `250 ms`.
+  - Made `update_ini()` truly idempotent (staging outside the target directory and skipping writes when bytes match) and skipped redundant `~/.config/qt6ct` watcher pulses on freshly written regular `qt6ct.conf` files so cursor-reconciliation passes no longer reset `qt6ct`'s 3-second timer.
+- **Dux Shell 2.2 alignment (Dux stays the authority).**
+  - Added `${XDG_STATE_HOME:-$HOME/.local/state}/dms/dms-colors.json` as a durable fallback in `dms_cache_color()`.
+  - Fixed the `Tile color` (`iconTileColor`) visibility predicate in `ThemeSyncSettings.qml` to match Dux 2.2 `IconFolders.tiledApps` (`color` or `tinted`) and exposed probed Dux 2.2 controls (`iconColorSource`, `iconTileStyle`, `iconTileTone`, `iconOwnTone`) in settings and `status()` IPC.
+
 ## 0.18.2 — 2026-11-27
 
 - **Fewer Niri config reloads per wallpaper change.** Niri reloads its whole config whenever an included file is rewritten, even with identical bytes, and every wallpaper change runs an apply. A change used to cost up to three reloads from the plugin side: the include was rewritten unconditionally, it carried the previous cursor, and the second apply triggered by the new cursor rewrote it again.
