@@ -119,6 +119,31 @@ done
 rm "$qt6_config"
 mv "$qt6_target" "$qt6_config"
 
+# A freshly modified regular qt6ct.conf already triggered directoryChanged;
+# reload-application-theme.sh must not touch it again (which would reset
+# qt6ct's 3-second debounce timer), and a no-op apply pass must not touch the
+# qt6ct directory either.
+qt6_dir_mtime_before=$(stat -c %Y "$(dirname "$qt6_config")")
+touch -d '1 second ago' "$qt6_config"
+qt6_fresh_mtime=$(stat -c %Y "$qt6_config")
+PATH="$RELOAD_BIN:$PATH" DMS_THEME_RELOAD_TEST_LOG="$TMP/reload-fresh.log" \
+    "$ROOT/scripts/reload-application-theme.sh"
+[[ $(stat -c %Y "$qt6_config") -eq $qt6_fresh_mtime ]] \
+    || { printf 'reload-application-theme.sh unnecessarily touched fresh qt6ct.conf\n' >&2; exit 1; }
+"$ROOT/scripts/apply-theme.sh" \
+    --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
+    --font-size 11 --mono-size 12 --document-size 13 \
+    --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+    --mode light --gtk-theme-light auto --gtk-theme-dark auto \
+    --qt-platform-theme qtct --qt-style Fusion \
+    --apply-matugen-colors true \
+    --backup-enabled false --backup-retention 10 \
+    --sync-kde true --sync-xsettingsd true --no-runtime >/dev/null
+[[ $(stat -c %Y "$qt6_config") -eq $qt6_fresh_mtime ]] \
+    || { printf 'No-op apply-theme.sh rewrote unchanged qt6ct.conf\n' >&2; exit 1; }
+[[ $(stat -c %Y "$(dirname "$qt6_config")") -eq $qt6_dir_mtime_before ]] \
+    || { printf 'No-op apply-theme.sh dirtied ~/.config/qt6ct directory mtime\n' >&2; exit 1; }
+
 # A real QStyle transition is recorded for the service/UI, while a palette
 # refresh under an unchanged style stays quiet.
 sed -i 's/^style=Fusion$/style=kvantum/' "$qt5_config" "$qt6_config"

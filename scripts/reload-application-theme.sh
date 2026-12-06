@@ -32,16 +32,28 @@ fi
 
 # qt5ct and qt6ct watch their configuration directory via QFileSystemWatcher's
 # directoryChanged signal (not fileChanged on qtXct.conf) and turn a change
-# into a Qt ThemeChange event for already-running applications. Touch the
-# config file for mtime consumers AND pulse a transient file in the directory
-# so directoryChanged always fires even when qtXct.conf is a symlink into a
-# dotfile manager outside ~/.config/qtXct.
+# into a Qt ThemeChange event after a 3-second debounce timer. When qtXct.conf
+# is a regular file that apply-theme.sh just atomically replaced inside
+# ~/.config/qtXct, directoryChanged has already fired; pulsing again here would
+# only reset that 3-second timer (and on a second cursor-reconciliation pass,
+# stretch the reload to ~6-9 seconds). Touch and pulse whenever qtXct.conf is a
+# symlink (whose target lives outside ~/.config/qtXct) or was not modified
+# within the last 4 seconds (e.g. manual reload or snapshot restore).
 config_home=${XDG_CONFIG_HOME:-${HOME:?}/.config}
 data_home=${XDG_DATA_HOME:-${HOME:?}/.local/share}
 qt6_conf="$config_home/qt6ct/qt6ct.conf"
 qt5_conf="$config_home/qt5ct/qt5ct.conf"
+now_epoch=$(date +%s 2>/dev/null || printf '0')
 for config in "$qt5_conf" "$qt6_conf"; do
     [[ -e $config ]] || continue
+    need_pulse=true
+    if [[ ! -L $config && $now_epoch -gt 0 ]]; then
+        conf_mtime=$(stat -c %Y "$config" 2>/dev/null || printf '0')
+        if (( now_epoch - conf_mtime >= 0 && now_epoch - conf_mtime <= 4 )); then
+            need_pulse=false
+        fi
+    fi
+    $need_pulse || continue
     config_dir=$(dirname "$config")
     pulse_file="$config_dir/.dms-reload-$$"
     if ! touch -- "$config" || ! : > "$pulse_file" || ! rm -f -- "$pulse_file"; then
@@ -125,12 +137,12 @@ elif [[ -z ${DMS_THEME_RELOAD_TEST_LOG:-} ]]; then
             fi
         fi
         if command -v dbus-send >/dev/null 2>&1; then
-            sleep 2.5
+            sleep 2.2
             for group in 0 1 2 3 4 5; do
                 dbus-send --session --type=signal /KIconLoader \
                     org.kde.KIconLoader.iconChanged "int32:$group" >/dev/null 2>&1 || true
             done
-            sleep 0.7
+            sleep 1.1
             for group in 0 1 2 3 4 5; do
                 dbus-send --session --type=signal /KIconLoader \
                     org.kde.KIconLoader.iconChanged "int32:$group" >/dev/null 2>&1 || true

@@ -1629,14 +1629,16 @@ commit_staged_file() {
 }
 
 update_ini() {
-    local file=$1 section=$2 key=$3 value=$4 dir tmp
+    local file=$1 section=$2 key=$3 value=$4 dir stage tmp
     dir=$(dirname "$file")
     if $DRY_RUN; then
         log "DRY-RUN: set [$section] $key=$value in $file"
         return
     fi
-    mkdir -p "$dir"
-    tmp="$file.tmp.$$"
+    # Stage outside $dir first so no-op passes (e.g., cursor reconciliation
+    # after folder/palette sync) never churn inotify directory watches such as
+    # qt5ct/qt6ct's 3-second QFileSystemWatcher debounce timer.
+    stage="${TMPDIR:-/tmp}/dms-ini.$$.$RANDOM"
     awk -v section="$section" -v key="$key" -v value="$value" '
         BEGIN { in_section=0; section_seen=0; key_written=0 }
         $0 == "[" section "]" {
@@ -1655,8 +1657,18 @@ update_ini() {
             if (!section_seen) { print "[" section "]"; print key "=" value }
             else if (in_section && !key_written) print key "=" value
         }
-    ' "$file" 2>/dev/null > "$tmp" || {
-        printf '[%s]\n%s=%s\n' "$section" "$key" "$value" > "$tmp"
+    ' "$file" 2>/dev/null > "$stage" || {
+        printf '[%s]\n%s=%s\n' "$section" "$key" "$value" > "$stage"
+    }
+    if [[ -f $file ]] && cmp -s -- "$stage" "$file"; then
+        rm -f -- "$stage"
+        return 0
+    fi
+    mkdir -p "$dir"
+    tmp="$file.tmp.$$"
+    cp -f -- "$stage" "$tmp" && rm -f -- "$stage" || {
+        rm -f -- "$stage" "$tmp"
+        return 1
     }
     commit_staged_file "$tmp" "$file"
 }
