@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Trilium theme colored by Matugen (Dux Shell).
+
+Matugen (run by Dux) writes ~/.cache/trilium-matugen/colors.css on every
+wallpaper or mode change and calls `trilium-matugen-sync hook`. This script adds
+Dux typography (~/.cache/DankMaterialShell/dms-typography.json) and uploads the
+result through ETAPI to this machine's theme note (#appTheme=dux-matugen-<host>,
+#appThemeBase=next), plus a small frontend startup script that reloads the
+theme in open windows when the note changes.
+
+Servers are tried in order (TRILIUM_MATUGEN_SERVERS, comma separated; default
+the local desktop app, http://127.0.0.1:37840). The first that answers wins;
+with a sync server the note reaches your other Trilium instances by sync.
+
+Credentials, first match wins:
+  TRILIUM_ETAPI_TOKEN               an ETAPI token (Options → ETAPI)
+  ~/.config/trilium-matugen/token   the same token in a file (chmod 600)
+  TRILIUM_MATUGEN_PASSWORD_CMD      a command that prints the Trilium password
+                                    (e.g. "rbw get trilium"); opens a short-lived
+                                    ETAPI session and logs out afterwards
+
+Usage:
+  trilium-matugen-sync hook          from the Matugen post_hook (backgrounded, debounced)
+  trilium-matugen-sync push [--force] compose and upload now
+  trilium-matugen-sync status        show local state
+"""
+import fcntl
+import hashlib
+import json
+import os
+import shlex
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+HOME = Path.home()
+HOST = socket.gethostname()
+THEME_NAME = f"dux-matugen-{HOST}"
+CACHE = HOME / ".cache/trilium-matugen"
+COLORS = CACHE / "colors.css"
+OUT = CACHE / "theme.css"
+STATE = HOME / ".local/state/trilium-matugen/state.json"
+LOCK = CACHE / ".lock"
+LOG = CACHE / "push.log"
+TYPO = HOME / ".cache/DankMaterialShell/dms-typography.json"
+TOKEN_FILE = HOME / ".config/trilium-matugen/token"
+SERVERS = [u.strip() for u in os.environ.get("TRILIUM_MATUGEN_SERVERS", "http://127.0.0.1:37840").split(",") if u.strip()]
+DEBOUNCE_S = 4
+
+WIDGET_JS = """// Live-reloads Trilium theme/CSS notes when their content changes
+// (trilium-matugen-sync updates the note on every Dux palette change).
+// Startup script (#run=frontendStartup): every 3 s compares the theme note blobId
+// in the local cache (froca, no network) and reloads its <link> when it changed.
+(() => {
+    if (window.__duxMatugenLiveReload) return;
+    window.__duxMatugenLiveReload = true;
+    const seen = {};
+    const noteIds = () => {
+        const themeUrl = (window.glob.customThemeCssUrl || "").split("?")[0];
+        return [themeUrl.split("/").pop(), ...(window.glob.appCssNoteIds || [])].filter(Boolean);
+    };
+    async function check() {
+        for (const id of noteIds()) {
+            const note = await api.getNote(id);
+            if (!note) continue;
+            if (seen[id] === undefined) { seen[id] = note.blobId; continue; }
+            if (seen[id] === note.blobId) continue;
+            seen[id] = note.blobId;
+            for (const link of document.head.querySelectorAll(`link[href*="api/notes/download/${id}"]`)) {
+                link.setAttribute("href", link.getAttribute("href").split("?")[0] + "?v=" + Date.now());
+            }
+        }
+    }
+    setInterval(() => check().catch(() => {}), 3000);
+})();
+"""
+
+
+def log(msg):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}"
+    with LOG.open("a") as f:
+        f.write(line + "\n")
+    if sys.stderr.isatty():
+        print(line, file=sys.stderr)
+
+
+def load_state():
+    try:
+        return json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(state, indent=2) + "\n")
+
+
+def css_str(name):
+    return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def typography_css():
+    try:
+        t = json.loads(TYPO.read_text())
+    except (OSError, ValueError):
+        return ""
+    body, mono, disp = t.get("fontFamily"), t.get("monoFontFamily"), t.get("displayFontFamily")
+    lines = ["", "/* ── 4. Dux typography (dms-typography.json) ────────────────────────── */", ":root:root {"]
+    if body:
+        lines += [f"  --main-font-family: {css_str(body)}, sans-serif;",
+                  "  --tree-font-family: var(--main-font-family);",
+                  "  --detail-font-family: var(--main-font-family);"]
+    if mono:
+        lines.append(f"  --monospace-font-family: {css_str(mono)}, monospace;")
+    if disp:
+        lines.append(f"  --dux-display-font-family: {css_str(disp)}, serif;")
+    lines.append("}")
+    if disp:
+        lines += ["input.note-title,",
+                  ".ck-content h2:where(:not(.excalidraw *)),",
+                  ".ck-content h3:where(:not(.excalidraw *)) {",
+                  "  font-family: var(--dux-display-font-family);",
+                  "  font-weight: 400;",
+                  "}"]
+    return "\n".join(lines) + "\n"
+
+
+def compose():
+    if not COLORS.exists():
+        raise SystemExit(f"missing {COLORS}: has Matugen run with the trilium template?")
+    css = COLORS.read_text() + typography_css()
+    OUT.write_text(css)
+    return css, hashlib.sha256(css.encode()).hexdigest()
+
+
+# ── ETAPI ──────────────────────────────────────────────────────────────
+class Etapi:
+    def __init__(self, base, token=None):
+        self.base, self.token = base.rstrip("/"), token
+
+    def req(self, method, path, body=None, ctype="application/json", timeout=15):
+        data = None
+        if body is not None:
+            data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+        r = urllib.request.Request(self.base + "/etapi" + path, data=data, method=method)
+        if data is not None:
+            r.add_header("Content-Type", ctype)
+        if self.token:
+            r.add_header("Authorization", self.token)
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            raw = resp.read()
+        return json.loads(raw) if raw and resp.headers.get_content_type() == "application/json" else raw
+
+    def alive(self):
+        try:
+            self.req("GET", "/app-info", timeout=3)
+        except urllib.error.HTTPError:
+            return True  # 401 without a token: the server is up
+        except OSError:
+            return False
+        return True
+
+    def login(self, password):
+        self.token = self.req("POST", "/auth/login", {"password": password, "tokenName": f"dux-matugen ({HOST})"})["authToken"]
+
+    def logout(self):
+        try:
+            self.req("POST", "/auth/logout")
+        except OSError:
+            pass
+
+
+def find_note(api, label, value, cached_id):
+    if cached_id:
+        try:
+            n = api.req("GET", f"/notes/{cached_id}")
+            if any(a["name"] == label and a["value"] == value for a in n.get("attributes", [])):
+                return cached_id
+        except urllib.error.HTTPError:
+            pass
+    q = urllib.parse.quote(f'#{label}="{value}"')
+    res = api.req("GET", f"/notes?search={q}&limit=2").get("results", [])
+    return res[0]["noteId"] if res else None
+
+
+def add_label(api, note_id, name, value=""):
+    api.req("POST", "/attributes", {"noteId": note_id, "type": "label", "name": name, "value": value})
+
+
+def ensure_notes(api, state, css):
+    theme_id = find_note(api, "appTheme", THEME_NAME, state.get("themeNoteId"))
+    if not theme_id:
+        root_id = find_note(api, "duxMatugenRoot", "", state.get("rootNoteId"))
+        if not root_id:
+            root_id = api.req("POST", "/create-note", {
+                "parentNoteId": "root", "title": "Dux · Matugen themes", "type": "text",
+                "content": "<p>Trilium themes colored by Matugen from Dux Shell, one per machine. "
+                           "trilium-matugen-sync keeps them updated; do not edit them by hand.</p>",
+            })["note"]["noteId"]
+            add_label(api, root_id, "duxMatugenRoot")
+            add_label(api, root_id, "iconClass", "bx bx-palette")
+            log(f"created root note {root_id}")
+        state["rootNoteId"] = root_id
+        theme_id = api.req("POST", "/create-note", {
+            "parentNoteId": root_id, "title": f"Dux · matugen ({HOST})",
+            "type": "code", "mime": "text/css", "content": css,
+        })["note"]["noteId"]
+        add_label(api, theme_id, "appTheme", THEME_NAME)
+        add_label(api, theme_id, "appThemeBase", "next")
+        log(f"created theme note {theme_id} (#appTheme={THEME_NAME})")
+    state["themeNoteId"] = theme_id
+
+    wid = find_note(api, "duxMatugenLiveReload", "", state.get("widgetNoteId"))
+    if not wid:
+        parent = state.get("rootNoteId") or "root"
+        wid = api.req("POST", "/create-note", {
+            "parentNoteId": parent, "title": "Theme live reload",
+            "type": "code", "mime": "application/javascript;env=frontend", "content": WIDGET_JS,
+        })["note"]["noteId"]
+        add_label(api, wid, "run", "frontendStartup")
+        add_label(api, wid, "duxMatugenLiveReload")
+        log(f"created live-reload script {wid}")
+    else:
+        note = api.req("GET", f"/notes/{wid}")
+        attrs = note.get("attributes", [])
+        for a in attrs:
+            if a["name"] == "widget":
+                api.req("DELETE", f"/attributes/{a['attributeId']}")
+        if not any(a["name"] == "run" and a["value"] == "frontendStartup" for a in attrs):
+            add_label(api, wid, "run", "frontendStartup")
+        current = api.req("GET", f"/notes/{wid}/content")
+        if (current.decode() if isinstance(current, bytes) else str(current)) != WIDGET_JS:
+            api.req("PUT", f"/notes/{wid}/content", WIDGET_JS, ctype="text/plain")
+            log(f"updated live-reload script {wid}")
+    state["widgetNoteId"] = wid
+    return theme_id
+
+
+def credentials():
+    tok = os.environ.get("TRILIUM_ETAPI_TOKEN", "").strip()
+    if not tok and TOKEN_FILE.exists():
+        tok = TOKEN_FILE.read_text().strip()
+    if tok:
+        return tok, None
+    cmd = os.environ.get("TRILIUM_MATUGEN_PASSWORD_CMD", "").strip()
+    if cmd:
+        pw = subprocess.run(shlex.split(cmd), capture_output=True, text=True, timeout=60).stdout.strip()
+        if pw:
+            return None, pw
+    raise SystemExit("no credentials: set TRILIUM_ETAPI_TOKEN, create ~/.config/trilium-matugen/token "
+                     "or set TRILIUM_MATUGEN_PASSWORD_CMD")
+
+
+def push(force):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with LOCK.open("w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        css, digest = compose()
+        state = load_state()
+        if not force and state.get("lastHash") == digest:
+            log("no changes")
+            return 0
+        token, password = credentials()
+        errors = []
+        for base in SERVERS:
+            api = Etapi(base, token)
+            if not api.alive():
+                errors.append(f"{base}: not responding")
+                continue
+            if password:
+                try:
+                    api.login(password)
+                except urllib.error.HTTPError as e:
+                    errors.append(f"{base}: login {e.code}")
+                    continue
+            try:
+                theme_id = ensure_notes(api, state, css)
+                api.req("PUT", f"/notes/{theme_id}/content", css, ctype="text/plain")
+            except (OSError, KeyError, ValueError) as e:
+                errors.append(f"{base}: {e}")
+                continue
+            finally:
+                if password:
+                    api.logout()
+            state.update(lastHash=digest, lastPush=time.strftime("%Y-%m-%dT%H:%M:%S%z"), lastServer=base)
+            save_state(state)
+            log(f"theme uploaded to {base} (note {theme_id})")
+            return 0
+        save_state(state)
+        log("FAILED: " + "; ".join(errors))
+        return 1
+
+
+def hook():
+    # Detach from Matugen so the wallpaper change is never held up.
+    if os.fork():
+        return 0
+    os.setsid()
+    devnull = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(devnull, fd)
+    stamp = COLORS.stat().st_mtime if COLORS.exists() else 0
+    time.sleep(DEBOUNCE_S)
+    if COLORS.exists() and COLORS.stat().st_mtime != stamp:
+        os._exit(0)  # a newer change arrived; its own hook uploads it
+    try:
+        rc = push(False)
+    except SystemExit as e:
+        log(f"FAILED hook: {e.code}")
+        rc = e.code if isinstance(e.code, int) else 1
+    except Exception as e:  # noqa: BLE001
+        log(f"FAILED hook: {e!r}")
+        rc = 1
+    os._exit(rc or 0)
+
+
+def status():
+    s = load_state()
+    print(f"theme: {THEME_NAME}")
+    for k in ("themeNoteId", "widgetNoteId", "rootNoteId", "lastPush", "lastServer"):
+        print(f"{k}: {s.get(k, '-')}")
+    print(f"colors: {COLORS} ({'ok' if COLORS.exists() else 'missing'})")
+    if LOG.exists():
+        print("last log lines:")
+        print("".join(LOG.read_text().splitlines(keepends=True)[-5:]), end="")
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    cmd = args[0] if args else "push"
+    if cmd == "hook":
+        sys.exit(hook())
+    if cmd == "push":
+        sys.exit(push("--force" in args))
+    if cmd == "status":
+        status()
+        sys.exit(0)
+    print(__doc__)
+    sys.exit(2)

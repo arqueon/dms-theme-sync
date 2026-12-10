@@ -1,5 +1,9 @@
 # Change history
 
+## Unreleased
+
+- **More companion Matugen templates under `assets/`.** Added ready-to-use templates with setup notes for fuzzel, herdr (TUI and desktop app), Plannotator (template, Bun preload and launcher for live repaint), Quarto (HTML and Reveal.js, light and dark) and Trilium Notes 0.106+ (template plus `trilium-matugen-sync`, an ETAPI uploader with a live-reload frontend script), a pointer to the Orca theme repository, and an `assets/README.md` index. The README's companion integrations, optional packages and availability sections list them.
+
 ## 0.18.3 — 2026-12-05
 
 - **Live folder-icon hot-reload for Dux Files (and Qt6/qt6ct-kde apps) without touching Dux Files.**

@@ -608,16 +608,21 @@ between **Tonal** (`"default"`, which preserves distinct red, green, yellow,
 blue, magenta, and cyan hues for git diffs and TUI tools) and **Vibrant**
 (`"high"`, which shifts all ANSI accents toward the primary wallpaper color).
 
-### Companion Matugen integrations (Terminals, TUI multiplexers, Browsers, File managers, Zotero)
+### Companion Matugen integrations (terminals, launchers, browsers, file managers, notes and documents)
 
 Apps outside GTK/Qt/KDE can participate in the same live Matugen cycle through
-Dux's `~/.config/matugen/config.toml` hooks or native toolkit bridges:
+Dux's `~/.config/matugen/config.toml` hooks or native toolkit bridges. Ready-made
+templates for several of them live under [`assets/`](assets/README.md), each with
+its own setup notes:
 
-- **Herdr (`0.9.5+`)**: point `theme = "dms-matugen"` in `~/.config/herdr/config.toml`
-  at a Matugen template outputting `~/.config/herdr/themes/dms-matugen.toml` with
-  `post_hook = "herdr server reload-config >/dev/null 2>&1 || true"`, using
-  `{{dank16.color*.default.hex}}` for the `[ansi]` section so TUI apps keep
-  distinct ANSI colors and reload live.
+- **Herdr (`0.9.5+`)** (`assets/herdr/`): merge the `[theme]` + `[theme.custom]`
+  block from `herdr-theme.toml` into a Matugen template of `~/.config/herdr/config.toml`
+  with `post_hook = "herdr server reload-config >/dev/null 2>&1 || true"`; it maps
+  M3 surfaces to panels and selection and uses `{{dank16.color*.default.hex}}` for
+  accents so TUI apps keep distinct ANSI colors and reload live. The herdr desktop
+  app gets `herdr-app-theme.json` (`~/.config/herdr-app/themes/matugen.json`).
+- **Fuzzel** (`assets/fuzzel/`): `fuzzel-colors.ini` writes `~/.config/fuzzel/colors.ini`;
+  include it from `fuzzel.ini` and the next launch uses the new palette.
 - **Firefox (Pywalfox)**: enable Dux's **Pywal** template (`~/.cache/wal/colors.json`),
   install `python-pywalfox` (`pipx install pywalfox && pywalfox install`) plus
   the Pywalfox Firefox add-on, and add `post_hook = "pywalfox update >/dev/null 2>&1 || true"`
@@ -626,6 +631,20 @@ Dux's `~/.config/matugen/config.toml` hooks or native toolkit bridges:
   click **Use GTK** (`system_theme: 1`); Chromium's `GtkUi` platform observer
   tracks the GTK 3/4 theme and Matugen accent colors automatically in hot.
 - **Strata** ([`lgse/strata`](https://github.com/lgse/strata) + [`arqueon/strata-extras`](https://github.com/arqueon/strata-extras), template bundled at `assets/strata/strata-theme.toml`): copy or link the template to `~/.config/matugen/templates/strata-theme.toml`, configure `output_path = '~/.config/strata/themes/matugen.toml'` in `~/.config/matugen/config.toml`, and select **Matugen** once in Strata; Strata watches its `themes/` directory directly and updates on every wallpaper or theme change without needing any action from `apply-theme.sh`.
+- **Plannotator** (`assets/plannotator/`): `plannotator-theme.css` writes
+  `~/.plannotator/matugen.css` for dark and light; a Bun preload
+  (`matugen-preload.js`, started by `plannotator-wrapper.sh`) injects it into every
+  review page and repaints open pages within seconds of a palette change.
+- **Quarto** (`assets/quarto/`): `quarto-matugen.scss`, `-light` and `-dark` give
+  HTML documents and Reveal.js slides the current palette at render time.
+- **Trilium Notes (`0.106+`)** (`assets/trilium/`): `trilium-theme.css` maps M3
+  tokens onto Trilium's Next theme and `trilium-matugen-sync` uploads it through
+  ETAPI to a per-machine theme note (`#appTheme=dux-matugen-<host>`), with a
+  frontend script that reloads the stylesheet live; select the theme once in
+  **Options → Appearance**.
+- **Orca** ([`arqueon/orca-dux-matugen`](https://github.com/arqueon/orca-dux-matugen),
+  see `assets/orca/`): run its `scripts/setup.sh` once; app, syntax and terminal
+  colors follow every palette change.
 - **Zotero 10 (`zotero-dux-theme`)** ([`arqueon/zotero-dux-theme`](https://github.com/arqueon/zotero-dux-theme)): download `dux-theme@arqueon.org.xpi` from the [GitHub releases](https://github.com/arqueon/zotero-dux-theme/releases) and install it in Zotero (**Tools → Add-ons → Install Add-on From File…**); `reload-application-theme.sh` notifies `http://127.0.0.1:23119/dux-theme/reload` only when the add-on is present in a local Zotero profile, and the add-on also watches `dms-colors.json` directly.
 
 ### Compositor and session environment
@@ -780,6 +799,12 @@ components used by the desktop:
 | Matching Kvantum theme packages | Matcha, Qogir, Lavanda, WhiteSur, Orchis, Catppuccin, or KvLibadwaita pairing |
 | [`zotero-dux-theme`](https://github.com/arqueon/zotero-dux-theme/releases) (optional separate download) | Live Matugen palette, mode, reader page themes, and typography for Zotero 10 |
 | [`strata`](https://github.com/lgse/strata) + [`strata-extras`](https://github.com/arqueon/strata-extras) (`assets/strata/strata-theme.toml`) | Matugen template (`~/.config/strata/themes/matugen.toml`) watched natively by Strata |
+| [`fuzzel`](https://codeberg.org/dnkl/fuzzel) (`assets/fuzzel/`) | Matugen launcher colors |
+| [`herdr`](https://herdr.dev) and `herdr-app` (`assets/herdr/`) | Matugen + `dank16` theme for the TUI and the desktop app |
+| [Plannotator](https://github.com/backnotprop/plannotator) (`assets/plannotator/`) | Live Matugen palette in review pages through a Bun preload |
+| [Quarto](https://quarto.org) (`assets/quarto/`) | Matugen SCSS themes for HTML and Reveal.js |
+| [Trilium Notes](https://github.com/TriliumNext/Trilium) `0.106+` (`assets/trilium/`) | Live Matugen theme uploaded through ETAPI |
+| [`orca-dux-matugen`](https://github.com/arqueon/orca-dux-matugen) (separate repository) | Live Matugen app, syntax and terminal theme for Orca |
 
 ## Limits
 
@@ -812,9 +837,11 @@ recoverable.
 
 Source: <https://github.com/arqueon/dms-theme-sync>
 
-Bundled companion assets live under `assets/kvantum/` (Kvantum templates) and
-`assets/strata/` (`strata-theme.toml`). Instructions for obtaining the optional
-Zotero add-on live in `assets/zotero/README.md`.
+Bundled companion assets live under [`assets/`](assets/README.md): Kvantum
+templates (`assets/kvantum/`) used by the plugin, and Matugen templates for
+fuzzel, herdr, Plannotator, Quarto, Strata and Trilium. `assets/orca/` and
+`assets/zotero/` explain how to get the Orca theme and the Zotero add-on, which
+live in their own repositories.
 
 The plugin is listed in the
 [Dux plugin registry](https://plugins.duxlabs.dev/) and can be installed from
