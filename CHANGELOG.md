@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **More companion Matugen templates under `assets/`.** Added ready-to-use templates with setup notes for fuzzel, herdr (TUI and desktop app), Plannotator (template, Bun preload and launcher for live repaint), Quarto (HTML and Reveal.js, light and dark) and Trilium Notes 0.106+ (template plus `trilium-matugen-sync`, an ETAPI uploader with a live-reload frontend script), a pointer to the Orca theme repository, and an `assets/README.md` index. The README's companion integrations, optional packages and availability sections list them.
+- **More companion Matugen templates under `assets/`.** Added ready-to-use templates with setup notes for fuzzel, herdr (TUI and desktop app), Plannotator (template, Bun preload and launcher for live repaint), Quarto (HTML and Reveal.js, light and dark) and Trilium Notes 0.106+ (template plus `trilium-matugen-sync`, an ETAPI uploader with a live-reload frontend script), a pointer to the Orca theme repository, and an `assets/README.md` index. The README (companion integrations, optional packages, availability) and the *Companion assets* note in the settings page list them.
 
 ## 0.18.3 — 2026-12-05
 
