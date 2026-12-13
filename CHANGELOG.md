@@ -1,6 +1,6 @@
 # Change history
 
-## Unreleased
+## 0.19.0 — 2026-12-13
 
 - **Movable, resizable floating window, 6-tab settings organization, and unified typography/font-size sync:**
   - Replaced the immobile `DModal` overlay in `ThemeSyncDialog.qml` with Dux Shell's native `DFloatingWindow` + `DWindowHeader` + `FloatingWindowControls` (with a quick *Synchronize now* header action and lazy `Loader`), so the window can be dragged, resized, maximized, or positioned next to open apps without blocking background interaction.
