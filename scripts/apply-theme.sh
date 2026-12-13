@@ -50,6 +50,7 @@ while (( $# )); do
         --font-size) FONT_SIZE=${2:?}; shift 2 ;;
         --font-scale) FONT_SCALE=${2:?}; shift 2 ;;
         --font-weight) FONT_WEIGHT=${2:?}; shift 2 ;;
+        --opentype-weight) OPENTYPE_WEIGHT=${2:?}; shift 2 ;;
         --defer-qt-colors) DEFER_QT_COLORS=${2:?}; shift 2 ;;
         --defer-kde-colors) DEFER_KDE_COLORS=${2:?}; shift 2 ;;
         --mono-size) MONO_SIZE=${2:?}; shift 2 ;;
@@ -96,6 +97,7 @@ DOCUMENT_FONT=${DOCUMENT_FONT:-$FONT}
 # fontWeight on the OpenType 100-900 scale, so the caller converts; this default
 # keeps older callers and the shell's normal weight at the historical value.
 FONT_WEIGHT=${FONT_WEIGHT:-50}
+OPENTYPE_WEIGHT=${OPENTYPE_WEIGHT:-}
 DEFER_QT_COLORS=${DEFER_QT_COLORS:-false}
 DEFER_KDE_COLORS=${DEFER_KDE_COLORS:-false}
 XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
@@ -438,6 +440,40 @@ fi
     printf 'Font weight must be an integer from 0 to 99 (Qt legacy scale)\n' >&2
     exit 2
 }
+if [[ -n $OPENTYPE_WEIGHT ]]; then
+    [[ $OPENTYPE_WEIGHT =~ ^[0-9]+$ && $OPENTYPE_WEIGHT -ge 100 && $OPENTYPE_WEIGHT -le 900 ]] || {
+        printf 'OpenType font weight must be an integer from 100 to 900\n' >&2
+        exit 2
+    }
+fi
+resolve_qtengine_font_weight() {
+    if [[ -n $OPENTYPE_WEIGHT ]]; then
+        (( OPENTYPE_WEIGHT == 400 )) && printf '%s' -1 || printf '%s' "$OPENTYPE_WEIGHT"
+        return
+    fi
+    if (( FONT_WEIGHT == 50 )); then
+        printf '%s' -1
+    elif (( FONT_WEIGHT <= 6 )); then
+        printf '%s' 100
+    elif (( FONT_WEIGHT <= 18 )); then
+        printf '%s' 200
+    elif (( FONT_WEIGHT <= 37 )); then
+        printf '%s' 300
+    elif (( FONT_WEIGHT <= 53 )); then
+        printf '%s' -1
+    elif (( FONT_WEIGHT <= 60 )); then
+        printf '%s' 500
+    elif (( FONT_WEIGHT <= 69 )); then
+        printf '%s' 600
+    elif (( FONT_WEIGHT <= 78 )); then
+        printf '%s' 700
+    elif (( FONT_WEIGHT <= 84 )); then
+        printf '%s' 800
+    else
+        printf '%s' 900
+    fi
+}
+QTENGINE_FONT_WEIGHT=$(resolve_qtengine_font_weight)
 case "$DEFER_QT_COLORS" in true|false) ;; *) printf 'Invalid defer-qt-colors: %s\n' "$DEFER_QT_COLORS" >&2; exit 2 ;; esac
 case "$DEFER_KDE_COLORS" in true|false) ;; *) printf 'Invalid defer-kde-colors: %s\n' "$DEFER_KDE_COLORS" >&2; exit 2 ;; esac
 
@@ -2139,6 +2175,140 @@ if (( ${#qt_style_changes[@]} )); then
     (IFS=,; log "QT_RESTART_REQUIRED:style:${qt_style_changes[*]}")
 fi
 
+# qtengine (Dux 2.1+ optional Qt5/Qt6 platform theme) reads JSON from
+# ~/.config/qtengine/config.json rather than qt5ct/qt6ct.conf. Dux's own
+# SyncQtengineConfigAt merges theme.colorScheme and theme.iconTheme; extend the
+# same atomic merge with theme.font, theme.fontFixed, theme.style, and any
+# plugin-owned derived colour scheme (DankUniform / DankThemeSync), only when
+# qtengine is the active platform theme or its config already exists on disk.
+QTENGINE_PARSE_NOTE=""
+sync_qtengine_config() {
+    local qtengine_file="$XDG_CONFIG_HOME/qtengine/config.json"
+    local effective dir stage tmp desired_scheme="" handback_scheme=""
+    effective=$(effective_platform_theme)
+    [[ $effective == qtengine || -e $qtengine_file ]] || return 0
+
+    if [[ $APPLY_MATUGEN_COLORS == true && -f $SCHEME_SOURCE ]]; then
+        if [[ $DEFER_QT_COLORS == true ]]; then
+            [[ -f $DANK_SCHEME ]] && handback_scheme=$DANK_SCHEME
+        elif [[ -f $QT_SCHEME_TARGET ]]; then
+            desired_scheme=$QT_SCHEME_TARGET
+        fi
+    fi
+
+    if $DRY_RUN; then
+        log "DRY-RUN: sync qtengine fonts ($FONT $FONT_SIZE pt, $MONO_FONT $MONO_SIZE pt) in $qtengine_file"
+        return 0
+    fi
+
+    command -v python3 >/dev/null 2>&1 || return 0
+    stage="${TMPDIR:-/tmp}/dms-qtengine.$$.$RANDOM"
+    if ! QTENGINE_FILE="$qtengine_file" \
+         QTENGINE_STAGE="$stage" \
+         QTENGINE_FONT="$FONT" \
+         QTENGINE_FONT_SIZE="$FONT_SIZE" \
+         QTENGINE_MONO_FONT="$MONO_FONT" \
+         QTENGINE_MONO_SIZE="$MONO_SIZE" \
+         QTENGINE_WEIGHT="$QTENGINE_FONT_WEIGHT" \
+         QTENGINE_STYLE="$QT_STYLE" \
+         QTENGINE_ICON_THEME="${QT_ICON_THEME:-$ICON_THEME}" \
+         QTENGINE_DESIRED_SCHEME="$desired_scheme" \
+         QTENGINE_HANDBACK_SCHEME="$handback_scheme" \
+         QTENGINE_UNIFORM_SCHEME="$UNIFORM_SCHEME" \
+         QTENGINE_SURFACE_SCHEME="$SURFACE_SCHEME" \
+         QTENGINE_LIVE_SCHEME_DIR="$LIVE_SCHEME_DIR" \
+         python3 -c '
+import json, os, sys
+
+src = os.environ["QTENGINE_FILE"]
+dst = os.environ["QTENGINE_STAGE"]
+cfg = {}
+if os.path.exists(src):
+    with open(src, "rb") as f:
+        raw = f.read().strip()
+    if raw:
+        try:
+            loaded = json.loads(raw.decode("utf-8"))
+        except Exception as exc:
+            sys.stderr.write(f"malformed JSON in {src}: {exc}")
+            sys.exit(3)
+        if loaded is None:
+            cfg = {}
+        elif isinstance(loaded, dict):
+            cfg = loaded
+        else:
+            sys.stderr.write(f"top-level value in {src} is not an object")
+            sys.exit(3)
+
+existing_theme = cfg.get("theme")
+if existing_theme is None:
+    theme = {}
+elif isinstance(existing_theme, dict):
+    theme = dict(existing_theme)
+else:
+    sys.stderr.write(f"\"theme\" in {src} is not an object")
+    sys.exit(3)
+
+weight = int(os.environ["QTENGINE_WEIGHT"])
+theme["font"] = {
+    "family": os.environ["QTENGINE_FONT"],
+    "size": int(os.environ["QTENGINE_FONT_SIZE"]),
+    "weight": weight,
+}
+theme["fontFixed"] = {
+    "family": os.environ["QTENGINE_MONO_FONT"],
+    "size": int(os.environ["QTENGINE_MONO_SIZE"]),
+    "weight": weight,
+}
+
+style = os.environ["QTENGINE_STYLE"]
+if style and style != "preserve":
+    theme["style"] = style
+
+icon_theme = os.environ["QTENGINE_ICON_THEME"]
+if icon_theme and icon_theme != "System Default":
+    theme["iconTheme"] = icon_theme
+
+desired = os.environ["QTENGINE_DESIRED_SCHEME"]
+handback = os.environ["QTENGINE_HANDBACK_SCHEME"]
+if desired:
+    theme["colorScheme"] = desired
+elif handback:
+    cur = theme.get("colorScheme", "")
+    live_dir = os.environ["QTENGINE_LIVE_SCHEME_DIR"].rstrip("/") + "/"
+    if cur in (os.environ["QTENGINE_UNIFORM_SCHEME"], os.environ["QTENGINE_SURFACE_SCHEME"]) or (isinstance(cur, str) and cur.startswith(live_dir)):
+        theme["colorScheme"] = handback
+
+cfg["theme"] = theme
+with open(dst, "w", encoding="utf-8") as out:
+    json.dump(cfg, out, indent=2, ensure_ascii=False)
+    out.write("\n")
+' 2>"$stage.err"; then
+        if [[ -s $stage.err ]]; then
+            QTENGINE_PARSE_NOTE=$(cat "$stage.err")
+        fi
+        rm -f -- "$stage" "$stage.err"
+        return 0
+    fi
+    rm -f -- "$stage.err"
+
+    if [[ -f $qtengine_file ]] && cmp -s -- "$stage" "$qtengine_file"; then
+        rm -f -- "$stage"
+        return 0
+    fi
+    dir=$(dirname "$qtengine_file")
+    mkdir -p "$dir"
+    tmp="$qtengine_file.tmp.$$"
+    if cp -- "$stage" "$tmp"; then
+        chmod 0644 "$tmp" 2>/dev/null || true
+        rm -f -- "$stage"
+        commit_staged_file "$tmp" "$qtengine_file"
+    else
+        rm -f -- "$stage" "$tmp"
+    fi
+}
+sync_qtengine_config
+
 # KDE apps read their colours straight from kdeglobals' [Colors:*] sections, a
 # full copy of the scheme that only plasma-apply-colorscheme refreshes — and Dux
 # invokes that on mode switches, not on every wallpaper regeneration, so the
@@ -2192,11 +2362,12 @@ unpin_kde_app_dank_schemes() {
 
 if [[ $SYNC_KDE == true ]]; then
     KDEGLOBALS="$XDG_CONFIG_HOME/kdeglobals"
+    SMALLEST_FONT_SIZE=$(( FONT_SIZE - 2 < 7 ? 7 : FONT_SIZE - 2 ))
     update_ini "$KDEGLOBALS" General font "$FONT,$FONT_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0"
     update_ini "$KDEGLOBALS" General fixed "$MONO_FONT,$MONO_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0"
     update_ini "$KDEGLOBALS" General menuFont "$FONT,$FONT_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0"
     update_ini "$KDEGLOBALS" General toolBarFont "$FONT,$FONT_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0"
-    update_ini "$KDEGLOBALS" General smallestReadableFont "$FONT,$FONT_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0"
+    update_ini "$KDEGLOBALS" General smallestReadableFont "$FONT,$SMALLEST_FONT_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0"
     [[ -n $ICON_THEME ]] && update_ini "$KDEGLOBALS" Icons Theme "$ICON_THEME"
     if [[ $APPLY_MATUGEN_COLORS == true && -f $SCHEME_SOURCE ]]; then
         unpin_kde_app_dank_schemes
@@ -2951,7 +3122,13 @@ report_broken_links() {
 #    check again and name the likely culprit if it still drifts.
 verify_gsettings() {
     local key want got
-    for pair in "gtk-theme:$GTK_THEME" "icon-theme:$ICON_THEME" "cursor-theme:$CURSOR_THEME"; do
+    for pair in \
+        "gtk-theme:$GTK_THEME" \
+        "icon-theme:$ICON_THEME" \
+        "cursor-theme:$CURSOR_THEME" \
+        "font-name:$FONT $FONT_SIZE" \
+        "monospace-font-name:$MONO_FONT $MONO_SIZE" \
+        "document-font-name:$DOCUMENT_FONT $DOCUMENT_SIZE"; do
         key=${pair%%:*}; want=${pair#*:}
         [[ -n $want ]] || continue
         got=$(gsettings get org.gnome.desktop.interface "$key" 2>/dev/null | tr -d "'")
@@ -3010,9 +3187,10 @@ verify_theme_assets() {
     # never arrives would be false. With no platform theme at all, nothing does.
     local effective
     effective=$(effective_platform_theme)
+    [[ -n $QTENGINE_PARSE_NOTE ]] && note "qtengine config preserved unchanged ($QTENGINE_PARSE_NOTE)"
     if [[ $QT_STYLE != preserve ]]; then
         case "$effective" in
-            qt5ct|qt6ct) ;;
+            qt5ct|qt6ct|qtengine) ;;
             gtk3) note "Qt platform theme is 'gtk3': Qt apps follow the GTK theme, and style '$QT_STYLE' in qt5ct/qt6ct.conf is ignored" ;;
             "") note "no Qt platform theme is set: Qt ignores qt5ct/qt6ct.conf, so style '$QT_STYLE' and the Dux palette do not reach Qt apps" ;;
             *)  note "Qt platform theme is '$effective', which does not read qt5ct/qt6ct.conf: style '$QT_STYLE' is ignored" ;;

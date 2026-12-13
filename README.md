@@ -313,15 +313,13 @@ widget from *Dux Settings → Bar → Add Widget*.
 
 ## Configure
 
-Open the dialog in any of these ways:
+Open the movable, resizable floating window in any of these ways:
 
-- **Bar widget:** left-click opens the dialog; right-click applies immediately.
+- **Bar widget:** left-click toggles the floating window; right-click applies immediately.
 - **IPC or key binding:** `dms ipc call dmsThemeSync configure`.
 - **Dux Settings:** *Plugins → Dux Theme Sync*.
 
-Controls mirrored from Dux update the canonical Dux settings. The plugin stores
-only its own choices, including the per-mode GTK theme, font sizes, Qt route,
-optional integrations, auto-apply behavior, and backup policy.
+Settings are organized into six tabs (**Appearance**, **Typography**, **Icons & cursor**, **GTK & Qt**, **System & targets**, and **Sync & backups**), pinned below the draggable window header in standalone mode and shown inline inside *Dux Settings → Plugins*. Controls mirrored from Dux update the canonical Dux settings. The plugin stores only its own choices, including the per-mode GTK theme, font sizes, Qt route, optional integrations, auto-apply behavior, and backup policy.
 
 The Material palette selector is available when Dux exposes the specification
 API. **Standard (2021)** and **Expressive (2025)** select the generation
@@ -355,8 +353,8 @@ session changes may require logging out and back in.
 ## Dux 2.0, 2.1, and 2.2 compatibility
 
 The integration below was reviewed against Theme Sync 0.17.0, Dux Shell 2.0/2.1.2,
-and **Dux Shell 2.2-dev**. All plugin QML surfaces use Dux 2.0+ `D*` / `DModal`
-components (`requires_dms: >=2.0.0`), while newer Dux 2.1/2.2 controls are probed
+and **Dux Shell 2.2-dev**. All plugin QML surfaces use Dux 2.0+ `D*`, `DFloatingWindow`,
+`DWindowHeader`, and `FloatingWindowControls` components (`requires_dms: >=2.0.0`), while newer Dux 2.1/2.2 controls are probed
 dynamically and rendered only when exposed by the running shell.
 
 | Dux capability | Theme Sync coverage and boundary |
@@ -371,8 +369,8 @@ dynamically and rendered only when exposed by the running shell.
 | Dux 2.1 `Theme.matugenCompleted` signal | Connects to `Theme.onMatugenCompleted(mode, result)` so if an apply pass raced Dux's asynchronous `matugen` worker, the follow-up synchronization runs immediately when the worker exits. |
 | Separate light/dark icon themes | Mirrors both choices and keeps separate Papirus overlay bases. An overlay is generated when its mode is applied, and rebuilding is skipped when `X-DmsThemeSync-Signature` already matches. |
 | Per-template export switches | Warns about disabled GTK/KColorScheme exports when Matugen colors are enabled, and about a disabled Niri export when focused-border styling is enabled, with direct buttons to enable each missing template on demand. Does not mutate Dux settings automatically. |
-| Qt and KDE colour ownership | Dux 2.0/2.1's qt5ct/qt6ct templates only write `colors/matugen.conf`; they never point `qtXct.conf` at a palette, so Theme Sync keeps setting it (using content-hashed `.dms-live/<scheme>-<sha8>.colors` copies so `qt6ct-kde` reloads in hot). When Dux's Qt engine is the active platform theme, the plugin defers the Qt palette and keeps style, fonts and icons. KDE colours always stay with the plugin. Uniform list backgrounds keep plugin ownership in every case. |
-| Fonts and typography | Mirrors `fontFamily`, `monoFontFamily`, `documentFontFamily`, `fontWeight` (100–900, mapped to Qt's legacy scale), and `fontScale` (75–150%), propagating to GTK, Qt, KDE, XSettings, and Fontconfig. With `applyFontScale` enabled, app point sizes multiply by `fontScale` (rounded to whole points). |
+| Qt and KDE colour ownership | Dux 2.0/2.1's qt5ct/qt6ct templates only write `colors/matugen.conf`; they never point `qtXct.conf` at a palette, so Theme Sync keeps setting it (using content-hashed `.dms-live/<scheme>-<sha8>.colors` copies so `qt6ct-kde` reloads in hot). When Dux's `qtengine` is active or configured (`~/.config/qtengine/config.json`), Theme Sync merges `theme.font`, `theme.fontFixed`, `theme.style`, `theme.iconTheme`, and any plugin-derived scheme (`DankUniform` / `DankThemeSync`), deferring `theme.colorScheme` to Dux otherwise. KDE colours always stay with the plugin. |
+| Fonts and typography | Unified **Typography** tab with live preview and effective-point-size readout. Mirrors Dux's `fontFamily`, `monoFontFamily`, `displayFontFamily`, `fontWeight` (100–900, mapped to Qt's 0–99 legacy scale for `qt5ct`/`qt6ct`/`kdeglobals` and OpenType/`-1` for `qtengine`), and `fontScale` (75–150%), alongside global point-size sliders (`regularFontSize`, `monoFontSize`, `documentFontSize`) propagated across GTK 2/3/4, GSettings, Qt 5/6 (`qt5ct`, `qt6ct`, `qtengine`), KDE (`kdeglobals`, with `smallestReadableFont` at `max(7, size - 2)`), XSettings, Fontconfig, and opt-in terminals. With `applyFontScale` enabled, app point sizes multiply by Dux's `fontScale` (rounded to whole points). |
 | Qt engine and other new app templates | Dux owns its Qt engine export. Theme Sync has no dedicated Qt engine route and defers the Qt palette while the Qt engine is the active platform theme. Avoid assigning the same Qt settings to competing managers. |
 
 `status` includes the active Material specification, scheme, contrast, source

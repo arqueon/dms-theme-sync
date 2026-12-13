@@ -9,7 +9,7 @@ PluginComponent {
     id: root
 
     function openConfiguration() {
-        configDialog.openCentered();
+        configDialog.toggle();
     }
 
     function applyNow() {

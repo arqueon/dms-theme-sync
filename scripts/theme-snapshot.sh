@@ -95,6 +95,7 @@ TARGETS=(
     "$XDG_CONFIG_HOME/gtk-3.0/dms-theme-sync-surfaces.css"
     "$XDG_CONFIG_HOME/gtk-4.0/dms-theme-sync-surfaces.css"
     "$XDG_DATA_HOME/color-schemes/DankThemeSync.colors"
+    "$XDG_CONFIG_HOME/qtengine/config.json"
 )
 
 GSETTINGS=(

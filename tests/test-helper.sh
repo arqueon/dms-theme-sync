@@ -1605,4 +1605,89 @@ for bad_surf in "--app-surface-depth=bogus" "--app-surface-tint=bogus"; do
     [[ $rc -eq 2 ]] || { printf 'Expected exit 2 for %s %s, got %s\n' "$sflag" "$sval" "$rc" >&2; exit 1; }
 done
 
+# --- qtengine font/size/scheme sync & KDE smallestReadableFont ---------------
+rm -rf -- "$XDG_CONFIG_HOME/qtengine"
+# Inactive qtengine with no existing config.json must NOT create a stray file
+run_surfaces --mode dark --qt-platform-theme qtct --qt-style Fusion --uniform-list-bg false \
+    --font "Fira Sans" --mono-font "JetBrains Mono" --font-size 11 --mono-size 14 --document-size 12 \
+    --font-weight 50 --opentype-weight 400 --sync-kde true
+[[ ! -e $XDG_CONFIG_HOME/qtengine/config.json ]] \
+    || { printf 'qtengine/config.json was created when qtengine was inactive\n' >&2; exit 1; }
+grep -Fq 'smallestReadableFont=Fira Sans,9,-1,5,50,0,0,0,0,0' "$XDG_CONFIG_HOME/kdeglobals" \
+    || { printf 'kdeglobals smallestReadableFont did not scale to FONT_SIZE-2 (9pt)\n' >&2; exit 1; }
+
+# Active qtengine merges theme.font, theme.fontFixed, style, iconTheme, and preserves user keys
+mkdir -p "$XDG_CONFIG_HOME/qtengine"
+printf '{\n  "theme": {\n    "quickStyle": "org.kde.desktop"\n  },\n  "misc": {\n    "wheelScrollLines": 5\n  }\n}\n' \
+    > "$XDG_CONFIG_HOME/qtengine/config.json"
+qtengine_out=$(env -u NIRI_SOCKET -u QT_QPA_PLATFORMTHEME -u QT_QPA_PLATFORMTHEME_QT6 \
+    "$ROOT/scripts/apply-theme.sh" \
+    --compositor generic --mode dark --gtk-theme-dark Breeze-Dark \
+    --qt-platform-theme qtengine --qt-style Breeze --qt-sync-mode manual \
+    --font "Fira Sans" --mono-font "OpenMono Nerd" \
+    --font-size 10 --mono-size 13 --document-size 11 --font-scale 1.2 \
+    --font-weight 57 --opentype-weight 500 \
+    --icon-theme Papirus-Dark --cursor-theme Breeze \
+    --apply-matugen-colors true --defer-qt-colors false \
+    --uniform-list-bg true --sync-kde true --sync-xsettingsd false \
+    --backup-enabled false --no-runtime 2>&1)
+grep -Fq "qt5ct/qt6ct.conf: style 'Breeze' is ignored" <<<"$qtengine_out" \
+    && { printf 'qtengine falsely triggered qt5ct/qt6ct ignored warning\n' >&2; exit 1; }
+python3 - "$XDG_CONFIG_HOME/qtengine/config.json" "$XDG_DATA_HOME/color-schemes/.dms-live/DankUniform-" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    cfg = json.load(f)
+theme = cfg["theme"]
+assert theme["font"] == {"family": "Fira Sans", "size": 12, "weight": 500}, theme["font"]
+assert theme["fontFixed"] == {"family": "OpenMono Nerd", "size": 16, "weight": 500}, theme["fontFixed"]
+assert theme["style"] == "Breeze", theme["style"]
+assert theme["iconTheme"] == "Papirus-Dark", theme["iconTheme"]
+assert theme["quickStyle"] == "org.kde.desktop", theme
+assert isinstance(theme.get("colorScheme"), str) and theme["colorScheme"].startswith(sys.argv[2]), theme.get("colorScheme")
+assert cfg["misc"] == {"wheelScrollLines": 5}, cfg["misc"]
+PY
+
+# Normal weight (400) writes -1 in qtengine so both Qt5 and Qt6 use QFont::Normal,
+# and defer-qt-colors=true hands DankUniform back to DankMatugen.colors
+env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+    --compositor generic --mode dark --gtk-theme-dark Breeze-Dark \
+    --qt-platform-theme qtengine --qt-style Breeze --qt-sync-mode manual \
+    --font "Fira Sans" --mono-font "OpenMono Nerd" \
+    --font-size 11 --mono-size 14 --document-size 12 \
+    --font-weight 50 --opentype-weight 400 \
+    --icon-theme Papirus-Dark --cursor-theme Breeze \
+    --apply-matugen-colors true --defer-qt-colors true \
+    --uniform-list-bg false --sync-kde false --sync-xsettingsd false \
+    --backup-enabled false --no-runtime >/dev/null
+python3 - "$XDG_CONFIG_HOME/qtengine/config.json" "$XDG_DATA_HOME/color-schemes/DankMatugen.colors" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    cfg = json.load(f)
+theme = cfg["theme"]
+assert theme["font"] == {"family": "Fira Sans", "size": 11, "weight": -1}, theme["font"]
+assert theme["fontFixed"] == {"family": "OpenMono Nerd", "size": 14, "weight": -1}, theme["fontFixed"]
+assert theme["colorScheme"] == sys.argv[2], theme["colorScheme"]
+PY
+
+# Malformed qtengine JSON is preserved byte-for-byte and reported by reconcile
+printf '{ broken json\n' > "$XDG_CONFIG_HOME/qtengine/config.json"
+bad_qtengine_out=$(env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+    --compositor generic --mode dark --qt-platform-theme qtengine --qt-style Breeze \
+    --qt-sync-mode manual --sync-kde false --sync-xsettingsd false \
+    --backup-enabled false --no-runtime 2>&1)
+[[ $(cat "$XDG_CONFIG_HOME/qtengine/config.json") == '{ broken json' ]] \
+    || { printf 'Malformed qtengine JSON was clobbered\n' >&2; exit 1; }
+grep -Fq 'reconcile: qtengine config preserved unchanged' <<<"$bad_qtengine_out" \
+    || { printf 'Malformed qtengine JSON was not reported by reconcile\n' >&2; exit 1; }
+rm -rf -- "$XDG_CONFIG_HOME/qtengine"
+
+# Invalid --opentype-weight rejected with exit code 2
+for bad_otw in 50 950 bogus; do
+    rc=0
+    env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+        --compositor generic --qt-platform-theme preserve --qt-style preserve \
+        --backup-enabled false --no-runtime --opentype-weight "$bad_otw" >/dev/null 2>&1 || rc=$?
+    [[ $rc -eq 2 ]] || { printf 'Expected exit 2 for --opentype-weight %s, got %s\n' "$bad_otw" "$rc" >&2; exit 1; }
+done
+
 printf 'helper tests: ok\n'

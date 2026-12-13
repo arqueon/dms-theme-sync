@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Movable, resizable floating window, 6-tab settings organization, and unified typography/font-size sync:**
+  - Replaced the immobile `DModal` overlay in `ThemeSyncDialog.qml` with Dux Shell's native `DFloatingWindow` + `DWindowHeader` + `FloatingWindowControls` (with a quick *Synchronize now* header action and lazy `Loader`), so the window can be dragged, resized, maximized, or positioned next to open apps without blocking background interaction.
+  - Modularized the 4,065-line `ThemeSyncSettings.qml` monolith into 6 focused tabs (`ThemeSyncTabBar.qml` + `ThemeSyncAppearanceTab.qml`, `ThemeSyncTypographyTab.qml`, `ThemeSyncIconsCursorTab.qml`, `ThemeSyncToolkitsTab.qml`, `ThemeSyncTargetsTab.qml`, `ThemeSyncBackupsTab.qml`), pinned at the top of the floating window and rendered inline inside *Dux Settings → Plugins*.
+  - Unified all typography controls in **Typography**: live font preview card, Dux Shell `fontFamily`, `monoFontFamily`, `displayFontFamily`, `fontWeight` and `fontScale` synchronization, global UI / Monospace / Document point-size sliders with live effective `pt` readouts, and opt-in terminal monospace propagation (`syncTerminalFonts`).
+  - Extended `scripts/apply-theme.sh` and `scripts/theme-snapshot.sh` to synchronize `theme.font` and `theme.fontFixed` (family, size, OpenType/`-1` weight), `theme.style`, `theme.iconTheme`, and derived colour schemes into `~/.config/qtengine/config.json` when `qtengine` is active or configured, scaled KDE `smallestReadableFont` to `max(7, FONT_SIZE - 2)`, and verified `gsettings` font keys during reconciliation.
 - **More companion Matugen templates under `assets/`.** Added ready-to-use templates with setup notes for fuzzel, herdr (TUI and desktop app), Plannotator (template, Bun preload and launcher for live repaint), Quarto (HTML and Reveal.js, light and dark) and Trilium Notes 0.106+ (template plus `trilium-matugen-sync`, an ETAPI uploader with a live-reload frontend script), a pointer to the Orca theme repository, and an `assets/README.md` index. The README (companion integrations, optional packages, availability) and the *Companion assets* note in the settings page list them.
 
 ## 0.18.3 — 2026-12-05
