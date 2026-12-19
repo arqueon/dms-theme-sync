@@ -1,5 +1,10 @@
 # Change history
 
+## 0.21.1 — 2026-12-18
+
+- Sync a locally built `dux-icons` theme to GTK, Qt, KDE and XSettings on Dux 2.0 and 2.1. On Dux 2.2, keep waiting for its generated theme even if a standalone copy exists.
+- Clear obsolete folder preferences on older shells that only implement `setPluginSetting`.
+
 ## 0.21.0 — 2026-12-18
 
 - Dux Icons now handles application, folder and file colors. Removed Papirus overlays, per-color Qt links and the GTK icon-theme pulse. Startup clears the four obsolete plugin preferences without changing the desktop's icon selections.

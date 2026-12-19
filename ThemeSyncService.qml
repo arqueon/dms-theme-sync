@@ -432,11 +432,13 @@ PluginComponent {
         repeat: false
         onTriggered: {
             // Discard preferences retired in 0.21, leaving both Dux mode choices intact.
-            if (typeof SettingsData.removePluginSetting === "function") {
-                for (const key of ["syncFolderColor", "folderColorBaseTheme", "folderColorBaseThemeDark", "folderColorBaseThemeLight"]) {
-                    if (root.pluginData[key] !== undefined)
-                        SettingsData.removePluginSetting(root.pluginId, key);
-                }
+            for (const key of ["syncFolderColor", "folderColorBaseTheme", "folderColorBaseThemeDark", "folderColorBaseThemeLight"]) {
+                if (root.pluginData[key] === undefined)
+                    continue;
+                if (typeof SettingsData.removePluginSetting === "function")
+                    SettingsData.removePluginSetting(root.pluginId, key);
+                else if (typeof SettingsData.setPluginSetting === "function")
+                    SettingsData.setPluginSetting(root.pluginId, key, undefined);
             }
             root.ready = true;
             if (root.autoSync)

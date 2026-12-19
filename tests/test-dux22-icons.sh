@@ -16,6 +16,7 @@ apply_icons() {
         --sync-kde true --sync-xsettingsd true --no-runtime --backup-enabled false
 }
 assert_generation() {
+    local generated=${1:-$generated}
     grep -Fxq "gtk-icon-theme-name=$generated" "$XDG_CONFIG_HOME/gtk-3.0/settings.ini"
     grep -Fxq "gtk-icon-theme-name=$generated" "$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
     grep -Fxq "icon_theme=$generated" "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf"
@@ -33,6 +34,21 @@ for pending in dux-icons dux-icons-dms-deadbeef; do
 done
 apply_icons 'System Default' > "$TMP/log"
 [[ -d $icons/OtherTheme && -f $icons/$generated/index.theme ]]
+assert_generation
+# A standalone build is valid for 2.1. It must never win over a pending 2.2 generation.
+apply_standalone() {
+    "$ROOT/scripts/apply-theme.sh" --icon-theme dux-icons --mode light --qt-platform-theme qtct \
+        --sync-kde true --sync-xsettingsd true --no-runtime --backup-enabled false
+}
+apply_standalone > "$TMP/log"
+assert_generation
+mkdir -p "$icons/dux-icons"
+printf '[Icon Theme]\nName=dux-icons\n' > "$icons/dux-icons/index.theme"
+apply_icons dux-icons > "$TMP/log"
+assert_generation
+apply_standalone > "$TMP/log"
+assert_generation dux-icons
+apply_icons "$generated" > "$TMP/log"
 assert_generation
 # The removed helper flags must not be accepted or trigger any writes.
 for flag in --sync-folder-color --folder-base-theme --keep-folder-overlay; do

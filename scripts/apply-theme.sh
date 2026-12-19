@@ -937,10 +937,11 @@ resolve_matugen_accent() {
 }
 
 # Dux may retire a staged generation while this process waits for Matugen.
-# Never point applications at the generator name or a vanished generation.
+# The portal uses dux-icons as a generator name. Older shells can use a
+# standalone theme installed by dux-icons --from-dms under that exact name.
 if [[ $ICON_THEME == dux-icons || $ICON_THEME =~ -dms-[0-9a-f]{8}$ ]]; then
     generated_dir=$(icon_theme_dir "$ICON_THEME" || true)
-    if [[ $ICON_THEME == dux-icons || -z $generated_dir || ! -f $generated_dir/index.theme ]]; then
+    if [[ ( $PORTAL_ICONS == true && $ICON_THEME == dux-icons ) || -z $generated_dir || ! -s $generated_dir/index.theme ]]; then
         log "icon-theme: waiting for Dux generation; preserving application icons"
         ICON_THEME=""
     fi

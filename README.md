@@ -370,7 +370,7 @@ session changes may require logging out and back in.
 
 ## Dux 2.0, 2.1, and 2.2 compatibility
 
-Theme Sync 0.21.0 was tested with **Dux Shell 2.2.0**. All plugin QML surfaces use Dux 2.0+ `D*`, `DFloatingWindow`,
+Theme Sync 0.21.1 was tested with **Dux Shell 2.2.0**. All plugin QML surfaces use Dux 2.0+ `D*`, `DFloatingWindow`,
 `DWindowHeader`, and `FloatingWindowControls` components (`requires_dms: >=2.0.0`), while newer Dux 2.1/2.2 controls are probed
 dynamically and rendered only when exposed by the running shell.
 
