@@ -144,7 +144,7 @@ verify that another writer did not immediately undo it.
 | **Fontconfig** | `sans-serif`, `serif`, and `monospace` aliases |
 | **X11/XWayland** | XSettings and XCursor defaults |
 | **Flatpak** | Optional GTK configuration mounts plus icon and cursor overrides; appearance mode follows the portal |
-| **Icons** | Dux Icons generations, native recoloring for compatible packs, and optional Papirus folder accents |
+| **Icons** | Dux Icons from the active Material palette, using the generated name in GTK, Qt, KDE and XSettings |
 | **Cursor** | Optional Bibata-Material variant matched to the current Matugen accent |
 | **Terminals** | Optional font includes for kitty, Alacritty, and Ghostty |
 | **Niri borders** | Optional softening of the focused border and focus-ring: Dux's exported primary reused with ~70% alpha |
@@ -221,8 +221,8 @@ to update in place:
 | Stack | Live notification and cache handling | Practical coverage |
 | --- | --- | --- |
 | **KDE Frameworks** | Unpins `ColorScheme=Dank*` in `~/.config/*rc`, copies the active `.colors` sections into `kdeglobals`, and emits `KGlobalSettings.notifyChange` (`PaletteChanged=0`, `FontChanged=1`, `CursorChanged=5`) plus all six `KIconLoader.iconChanged` groups | Open `dolphin`, `krusader`, `okular`, and other KDE windows follow `System Default` (`kdeglobals`) and repaint in hot on every Matugen change. |
-| **Qt 5/6 through qt5ct/qt6ct-kde** | Stages a content-hashed scheme file at `~/.local/share/color-schemes/.dms-live/<scheme>-<sha8>.colors`, maintains a hidden color-tagged icon alias symlink (`.Papirus-Dark-DankFolders-<color> -> Papirus-Dark-DankFolders`) for `qt5ct.conf`/`qt6ct.conf` `icon_theme=`, touches `qtXct.conf`, and pulses a transient file (`.dms-reload-$$`) in `~/.config/qt5ct` and `~/.config/qt6ct` | Changing the `.colors` filename busts `KSharedConfig::openConfig`'s per-thread path cache in `qt6ct-kde`, changing `QIcon::themeName()` via the hidden color-tagged alias clears `QIconLoader` and Krusader's static `IconEngine` `QCache`, and the directory pulse fires `QFileSystemWatcher::directoryChanged` even when `qtXct.conf` is a dotfile symlink. |
-| **GTK 4.22+** | Briefly toggles the reduced-motion setting to refresh colors. Older Dux versions also get an icon-theme refresh for active Papirus overlays. | Dux 2.2 owns the icon-theme key. Some GTK applications may cache Papirus folder artwork until restarted. |
+| **Qt 5/6 through qt5ct/qt6ct-kde** | Write the generated icon name and a content-hashed palette path. Notify KDE icon groups around the qt6ct reload. | The application controls when to discard cached images. |
+| **GTK 4.22+** | Briefly toggle reduced motion to refresh colors. | The Dux 2.2 portal owns the icon-theme setting. |
 | **GTK on Wayland** | Real desktop-setting changes arrive through the settings portal | Theme name, font, icon-theme name, cursor, and light/dark preference update when their value actually changes. |
 | **GTK on X11/XWayland** | `xsettingsd` reloads the synchronized XSettings values | The same settings can update in running applications that consume XSettings. |
 | **Zotero 10 (`zotero-dux-theme`)** | When `dux-theme@arqueon.org*` is installed in a local Zotero profile, `reload-application-theme.sh` sends `POST http://127.0.0.1:23119/dux-theme/reload`; the add-on also polls `IOUtils.stat()` every `1200 ms` on `dms-colors.json`, `plugin_settings.json`, and `dms-typography.json` | Open Zotero 10 windows and built-in PDF/EPUB/snapshot readers repaint Matugen colors, light/dark mode, list striping, and font metadata in hot without restarting. |
@@ -264,18 +264,6 @@ in the plugin work together to solve this:
    briefly (`wait_for_dms_matugen_export`) until the exported files match, and
    `ThemeSyncService.qml` listens to `Theme.matugenCompleted` (with a fallback
    retry timer) so a late export still triggers a follow-up pass.
-5. **Busting Krusader's static `IconEngine` `QCache` and `QIconLoader` on folder accent changes**:
-   Krusader wraps every icon in its own `QIconEngine` subclass (`IconEngine`)
-   backed by a process-wide static `QCache` (`s_cache`) that ignores both
-   `KIconLoader.iconChanged` and `QEvent::PaletteChange`, clearing `s_cache`
-   only when `QIcon::themeName()` changes to a different string. When
-   `syncFolderColor` is active, `apply-theme.sh` maintains a dot-prefixed
-   symlink `~/.local/share/icons/.<overlay>-<color> -> <overlay>` (invisible to
-   icon theme pickers and Dux's drift check) and writes `icon_theme=.<overlay>-<color>`
-   into `qt5ct.conf`/`qt6ct.conf` while folding the overlay signature into the
-   `.dms-live` `.colors` hash and re-emitting `KIconLoader.iconChanged` around
-   `qt6ct`'s 3000 ms `QTimer` window. Both Dolphin and Krusader therefore
-   hot-reload their accent-colored folder icons in place.
 
 GTK 3 (and GTK 4 versions prior to 4.22) still load `$XDG_CONFIG_HOME/gtk-3.0/gtk.css`
 once per process unless the GTK theme name changes.
@@ -327,8 +315,9 @@ Settings are organized into six tabs (**Appearance**, **Typography**, **Icons & 
 The [2.2 release](https://duxlabs.dev/blog/v2-2-release) adds a separate
 [Dux Icons generator](https://github.com/duxlabs-dev/dux-icons/tree/v2.2.0).
 Install the optional `dux-icons` command on your PATH or in `~/.local/bin`.
-Open **Icons & cursor → Refresh packs**, then select **Dux Icons** for one
-or both modes. The shell generates the files. The preview reads application,
+Open **Icons & cursor → Refresh packs** and choose **Use Dux Icons**.
+For separate packs, enable **Separate light and dark themes** and select the
+mode to edit. Both modes share Dux Icons style settings. The shell generates the files. The preview reads application,
 folder and file icons from the active generation. A pack selected only for
 the inactive mode may need a mode switch before the artwork is available.
 
@@ -381,7 +370,7 @@ session changes may require logging out and back in.
 
 ## Dux 2.0, 2.1, and 2.2 compatibility
 
-Theme Sync 0.20.0 was tested with **Dux Shell 2.1.2 and 2.2.0**. All plugin QML surfaces use Dux 2.0+ `D*`, `DFloatingWindow`,
+Theme Sync 0.21.0 was tested with **Dux Shell 2.2.0**. All plugin QML surfaces use Dux 2.0+ `D*`, `DFloatingWindow`,
 `DWindowHeader`, and `FloatingWindowControls` components (`requires_dms: >=2.0.0`), while newer Dux 2.1/2.2 controls are probed
 dynamically and rendered only when exposed by the running shell.
 
@@ -393,9 +382,8 @@ dynamically and rendered only when exposed by the running shell.
 | Dux 2.1/2.2 shapes, surfaces and rounded screen corners | Mirrors `interfaceStyle`, `density`, `sectionDividerOpacity`, `radiusMode`/`radiusStrength`/`fixedRadius`, plus probed `containerSaturation`, `buttonColorMode`, `controlCenterTileColorMode`, collapsible 5-role *Surface colors* (`host`, `card`, `chip`, `chipNested`, `tooltip`), and *Rounded screen corners* (`screenCornersEnabled`/`screenCornerRadius`/`screenCornersOverFullscreen`). These configure Dux shell surfaces only; GTK/Qt keep their own theme geometry. |
 | Dux 2.1 GTK 4.22+ live refresh and GTK theme preservation | Dux 2.1 removed `HighContrastInverse` and pulses `org.gnome.desktop.a11y.interface reduced-motion` when `matugen` finishes so GTK 4.22+ apps reload `dank-colors.css` in hot; `reload-application-theme.sh` pulses the same key on manual applies and restores. Dux 2.1 also leaves `org.gnome.desktop.interface gtk-theme` untouched when set to a custom theme (such as `Breeze-Dark`, `Matcha`, or `WhiteSur`). |
 | Dux Icons | Seven tile shapes, Color, Tinted, Themed, Monochrome, and Glass when supported. The generator probe controls the available finishes and strength slider. Dux also owns tile color, color source, tile style, and file and folder artwork. |
-| Dux 2.1 icon-theme backup (`icon-theme.dms-backup`) | Dux 2.1 records the pre-Dux GSettings icon theme in `~/.config/gtk-3.0/icon-theme.dms-backup` and restores it when `"System Default"` is chosen. Theme Sync strips any `-DankFolders` suffix from that backup file so restoring `"System Default"` after disabling folder-color sync always lands on the real base theme. |
 | Dux 2.1 `Theme.matugenCompleted` signal | Connects to `Theme.onMatugenCompleted(mode, result)` so if an apply pass raced Dux's asynchronous `matugen` worker, the follow-up synchronization runs immediately when the worker exits. |
-| Separate light/dark icon themes | Mirrors both choices and keeps separate Papirus overlay bases. An overlay is generated when its mode is applied, and rebuilding is skipped when `X-DmsThemeSync-Signature` already matches. |
+| Separate light/dark icon themes | Choose the mode to edit without switching the desktop. Preview the generated artwork in the active mode. |
 | Per-template export switches | Warns about disabled GTK/KColorScheme exports when Matugen colors are enabled, and about a disabled Niri export when focused-border styling is enabled, with direct buttons to enable each missing template on demand. Does not mutate Dux settings automatically. |
 | Qt and KDE colour ownership | Dux 2.0/2.1's qt5ct/qt6ct templates only write `colors/matugen.conf`; they never point `qtXct.conf` at a palette, so Theme Sync keeps setting it (using content-hashed `.dms-live/<scheme>-<sha8>.colors` copies so `qt6ct-kde` reloads in hot). When Dux's `qtengine` is active or configured (`~/.config/qtengine/config.json`), Theme Sync merges `theme.font`, `theme.fontFixed`, `theme.style`, `theme.iconTheme`, and any plugin-derived scheme (`DankUniform` / `DankThemeSync`), deferring `theme.colorScheme` to Dux otherwise. KDE colours always stay with the plugin. |
 | Fonts and typography | Unified **Typography** tab with live preview and effective-point-size readout. Mirrors Dux's `fontFamily`, `monoFontFamily`, `displayFontFamily`, `fontWeight` (100–900, mapped to Qt's 0–99 legacy scale for `qt5ct`/`qt6ct`/`kdeglobals` and OpenType/`-1` for `qtengine`), and `fontScale` (75–150%), alongside global point-size sliders (`regularFontSize`, `monoFontSize`, `documentFontSize`) propagated across GTK 2/3/4, GSettings, Qt 5/6 (`qt5ct`, `qt6ct`, `qtengine`), KDE (`kdeglobals`, with `smallestReadableFont` at `max(7, size - 2)`), XSettings, Fontconfig, and opt-in terminals. With `applyFontScale` enabled, app point sizes multiply by Dux's `fontScale` (rounded to whole points). |
@@ -407,7 +395,7 @@ customization (`appSurfaceDepth`, `appSurfaceTint`, `appSurfacesActive`),
 configurable Niri border settings (`niriBorderMode`, `niriBorderOpacity`,
 `niriBorderRole`, `niriBorderGradientTo`), `activeProfile`, `profileSwitching`, `matugenSurfaceTint`,
 `darkSurfaceStyle`, `dms22Icons`, `iconGenerationPending`, `iconFinish`,
-`iconFinishStrength`, `folderColorDeferred`,
+`iconFinishStrength`, `iconFolderRecolor`,
 `cursorColorDeferred` (`false`), and Dux GTK/KColorScheme/Niri template flags.
 Stale Dux exports (including `niri/dms/colors.kdl` when border customization is
 active) are flagged in `staleExport`.
@@ -500,38 +488,13 @@ Flatpak applications that still carry their own non-empty `GTK_THEME` override,
 but never removes or rewrites those rules automatically. Review any finding in
 Flatseal or with `flatpak override --user --show APP_ID`.
 
-### Folder accent
+### Dux Icons
 
-The folder-color option creates a small user-level overlay that inherits from
-Papirus and replaces only folder icons. It chooses the nearest hue to the
-Matugen accent without copying the complete icon theme.
-
-The settings page distinguishes three states: Papirus installed, Papirus
-selected as Dux's canonical icon theme, and the generated overlay active. If
-Papirus is installed while Dux still uses another theme, the option explains
-why it is blocked and offers an explicit **Use Papirus-Dark** button. Icon-theme
-selection is verified after writing to `SettingsData`; a rejected or reverted
-choice is reported instead of silently snapping back. IPC `status` exposes the
-discovered themes, folder base, capability, and blocking reason.
-
-On Dux versions with separate light and dark icon themes, Theme Sync mirrors
-that setting in its own panel and derives one overlay per mode (for example,
-`Papirus-DankFolders` and `Papirus-Dark-DankFolders`). Each base is remembered
-independently; disabling folder-color sync restores both Dux preferences, even
-when one of the modes is not currently visible. Older Dux versions continue to
-use the single effective icon-theme contract.
-
-When the GTK theme is Catppuccin and
-[`papirus-folders-catppuccin`](https://github.com/catppuccin/papirus-folders)
-is installed, the plugin selects the matching flavor and accent instead of a
-plain nearest-color approximation.
-
-**Dux 2.2** checks each pack with `dms matugen icon-folders --probe`.
-Native folder colors take precedence while enabled. Leave them off to keep
-the optional Papirus overlay, including on systems where Dux cannot recolor
-Papirus. The inactive mode keeps its overlay when the other mode changes.
-Use **Manage icon packs** and **Manage cursor packs** to install or remove
-packs through Dux.
+Dux generates application, folder and file artwork using its own Material
+palette. Theme Sync forwards the result and leaves the installed packs and
+the desktop's original icon preference backup alone. Inactive modes do not
+show the active mode's preview. For the native pack manager, choose
+**Manage icon packs** or **Manage cursor packs**.
 
 Dux publishes the applied name as `<pack>-dms-<hash>`. Theme Sync preserves
 application icon settings while a Dux Icons generation is missing and reads
@@ -541,7 +504,7 @@ light and dark selections.
 
 ### Cursor accent
 
-The cursor-color option applies the same idea to the pointer. Build the
+The cursor-color option works independently of the icon pack. Build the
 [material-bibata-cursor](https://github.com/SakibShahariar/material-bibata-cursor)
 packs once (28 `Bibata-Material-*` variants, each recolored around one
 Material accent, installed to `~/.icons`); on every apply the plugin maps the
@@ -776,7 +739,6 @@ session files; it does not replace those files wholesale. Depending on enabled
 options, it may also create:
 
 - `~/.config/fontconfig/conf.d/99-dms-theme-sync.conf`
-- `~/.local/share/icons/<base>-DankFolders/`
 - `~/.config/gtk-3.0/dms-theme-sync-surfaces.css` and
   `~/.config/gtk-4.0/dms-theme-sync-surfaces.css` (imported in `gtk.css` right
   after `dank-colors.css` when **App backgrounds** adjustments are active)
@@ -790,8 +752,7 @@ options, it may also create:
   (while **Uniform list backgrounds** is on; Dux's next regeneration restores
   the original values once the option is off)
 - removal of pinned `ColorScheme=Dank*` lines in per-app `~/.config/*rc` files
-  when `syncKde` is enabled, and stripping of `-DankFolders` from Dux 2.1's
-  `~/.config/gtk-3.0/icon-theme.dms-backup`
+  when `syncKde` is enabled
 - `~/.config/Kvantum/DankMatugen/`
 - a marked `~/.config/Kvantum/<paired-theme>/` shadow for uniform Dolphin lists
 - `~/.config/environment.d/90-dms-theme-sync.conf`
@@ -800,7 +761,7 @@ options, it may also create:
 - a delimited block in `~/.config/labwc/environment`
 - `~/.config/dms-theme-sync/{kitty.conf,alacritty.toml,ghostty.conf}`
 
-Generated overlays, derived schemes, and marked Kvantum shadows are removed
+Derived schemes and marked Kvantum shadows are removed
 when their option is disabled or they become stale. Unmarked user-created
 Kvantum themes are never modified.
 
@@ -825,8 +786,6 @@ components used by the desktop:
 | `kvantum` | SVG-drawn Qt widgets and same-author theme pairs |
 | `xsettingsd` | Legacy X11/XWayland applications |
 | `dux-icons` | Dux 2.2 app, folder and file icons generated from the active Material palette |
-| `papirus-icon-theme` | Generated folder-color overlay |
-| `papirus-folders-catppuccin` | Exact Catppuccin folder variants |
 | [material-bibata-cursor](https://github.com/SakibShahariar/material-bibata-cursor) builds | Accent-matched cursor variants (`Bibata-Material-*`) |
 | Selected GTK theme and engine | Structural GTK appearance; GTK 2 themes may need Murrine |
 | Matching Kvantum theme packages | Matcha, Qogir, Lavanda, WhiteSur, Orchis, Catppuccin, or KvLibadwaita pairing |

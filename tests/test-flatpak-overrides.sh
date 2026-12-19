@@ -13,7 +13,7 @@ elif [[ $1 == override && $2 == --user && $3 == --show ]]; then
     if [[ ${4:-} == org.example.Legacy ]]; then
         printf '%s\n' '[Environment]' 'GTK_THEME=Legacy-dark'
     else
-        printf '%s\n' '[Environment]' 'ICON_THEME=Papirus'
+        printf '%s\n' '[Environment]' 'ICON_THEME=Adwaita'
     fi
 fi
 SH

@@ -1,5 +1,11 @@
 # Change history
 
+## 0.21.0 — 2026-12-18
+
+- Dux Icons now handles application, folder and file colors. Removed Papirus overlays, per-color Qt links and the GTK icon-theme pulse. Startup clears the four obsolete plugin preferences without changing the desktop's icon selections.
+- Combined the light and dark pack editors. The selected mode now controls both the picker and preview. Added a direct **Use Dux Icons** action and clarified which options apply to both modes.
+- Kept the independent Bibata cursor controls and checks for missing generations.
+
 ## 0.20.0 — 2026-12-18
 
 - Added Dux Desktop 2.2.0 icon and cursor previews, pack management links, and per-mode preview selection. Dux Icons capabilities now come from the installed generator. Glass, four tile finishes and adjustable finish strength replace the pre-release gradient and tone settings.

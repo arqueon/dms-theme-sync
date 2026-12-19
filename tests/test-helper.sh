@@ -24,7 +24,7 @@ cp "$XDG_CONFIG_HOME/gtk-3.0/dank-colors.css" "$XDG_CONFIG_HOME/gtk-4.0/dank-col
 "$ROOT/scripts/apply-theme.sh" \
     --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
     --font-size 11 --mono-size 12 --document-size 13 \
-    --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+    --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
     --mode light --gtk-theme-light auto --gtk-theme-dark auto \
     --qt-platform-theme qtct --qt-style Fusion \
     --apply-matugen-colors true \
@@ -48,7 +48,7 @@ assert_line "$XDG_CONFIG_HOME/gtk-4.0/gtk.css" '@import url("dank-colors.css");'
 assert_line "$HOME/.gtkrc-2.0" 'gtk-theme-name="Matcha-light-sea"'
 assert_line "$XDG_CONFIG_HOME/qt5ct/qt5ct.conf" 'general="Archivo,11,-1,5,50,0,0,0,0,0"'
 assert_line "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" 'fixed="Cascadia Mono,12,-1,5,50,0,0,0,0,0"'
-assert_line "$XDG_CONFIG_HOME/kdeglobals" 'Theme=Papirus-Dark'
+assert_line "$XDG_CONFIG_HOME/kdeglobals" 'Theme=Adwaita'
 assert_line "$XDG_CONFIG_HOME/kcminputrc" 'cursorSize=32'
 assert_line "$XDG_CONFIG_HOME/environment.d/90-dms-theme-sync.conf" 'QT_QPA_PLATFORMTHEME=qt5ct'
 assert_line "$XDG_CONFIG_HOME/environment.d/90-dms-theme-sync.conf" 'QT_QPA_PLATFORMTHEME_QT6=qt6ct'
@@ -64,7 +64,7 @@ before=$(find "$HOME" -type f -exec sha256sum {} + | LC_ALL=C sort)
 "$ROOT/scripts/apply-theme.sh" \
     --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
     --font-size 11 --mono-size 12 --document-size 13 \
-    --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+    --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
     --mode light --gtk-theme-light auto --gtk-theme-dark auto \
     --qt-platform-theme qtct --qt-style Fusion \
     --apply-matugen-colors true \
@@ -133,7 +133,7 @@ PATH="$RELOAD_BIN:$PATH" DMS_THEME_RELOAD_TEST_LOG="$TMP/reload-fresh.log" \
 "$ROOT/scripts/apply-theme.sh" \
     --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
     --font-size 11 --mono-size 12 --document-size 13 \
-    --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+    --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
     --mode light --gtk-theme-light auto --gtk-theme-dark auto \
     --qt-platform-theme qtct --qt-style Fusion \
     --apply-matugen-colors true \
@@ -150,7 +150,7 @@ sed -i 's/^style=Fusion$/style=kvantum/' "$qt5_config" "$qt6_config"
 qt_style_change_output=$("$ROOT/scripts/apply-theme.sh" \
     --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
     --font-size 11 --mono-size 12 --document-size 13 \
-    --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+    --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
     --mode light --gtk-theme-light auto --gtk-theme-dark auto \
     --qt-platform-theme qtct --qt-style Fusion \
     --apply-matugen-colors true \
@@ -162,7 +162,7 @@ grep -Fq 'QT_RESTART_REQUIRED:style:qt5:kvantum->Fusion,qt6:kvantum->Fusion' \
 qt_palette_only_output=$("$ROOT/scripts/apply-theme.sh" \
     --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
     --font-size 11 --mono-size 12 --document-size 13 \
-    --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+    --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
     --mode light --gtk-theme-light auto --gtk-theme-dark auto \
     --qt-platform-theme qtct --qt-style Fusion \
     --apply-matugen-colors true \
@@ -198,7 +198,7 @@ ln -s ../../dotfiles/environment.d/90-dms-theme-sync.conf \
 "$ROOT/scripts/apply-theme.sh" \
     --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
     --font-size 11 --mono-size 12 --document-size 13 \
-    --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+    --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
     --mode light --gtk-theme-light auto --gtk-theme-dark auto \
     --qt-platform-theme qtct --qt-style Fusion \
     --apply-matugen-colors true \
@@ -221,7 +221,7 @@ grep -Fq 'Generated with Matugen' "$XDG_CONFIG_HOME/gtk-3.0/dank-colors.css" \
 ! grep -Fqx '@import url("dank-colors.css");' "$XDG_CONFIG_HOME/gtk-3.0/dank-colors.css" \
     || { printf 'GTK3 Matugen palette imports itself\n' >&2; exit 1; }
 assert_line "$DOTFILES/gtkrc-2.0" 'gtk-theme-name="Matcha-light-sea"'
-assert_line "$DOTFILES/xsettingsd.conf" 'Net/IconThemeName "Papirus-Dark"'
+assert_line "$DOTFILES/xsettingsd.conf" 'Net/IconThemeName "Adwaita"'
 assert_line "$DOTFILES/gtk-4.0/gtk.css" '@import url("dank-colors.css");'
 assert_line "$DOTFILES/environment.d/90-dms-theme-sync.conf" 'QT_QPA_PLATFORMTHEME=qt5ct'
 
@@ -329,7 +329,7 @@ run_niri() {
     "$ROOT/scripts/apply-theme.sh" \
         --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
         --font-size 11 --mono-size 12 --document-size 13 \
-        --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+        --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
         --mode light --gtk-theme-light auto --gtk-theme-dark auto \
         --qt-platform-theme qtct --qt-style Fusion \
         --apply-matugen-colors true \
@@ -416,7 +416,7 @@ mv "$NIRI_DIR/dms/colors.kdl" "$NIRI_DIR/dms/colors.kdl.away"
 dim_out=$("$ROOT/scripts/apply-theme.sh" \
     --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
     --font-size 11 --mono-size 12 --document-size 13 \
-    --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+    --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
     --mode light --gtk-theme-light auto --gtk-theme-dark auto \
     --qt-platform-theme qtct --qt-style Fusion \
     --apply-matugen-colors true \
@@ -482,7 +482,7 @@ for bad_spec in \
     "$ROOT/scripts/apply-theme.sh" \
         --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
         --font-size 11 --mono-size 12 --document-size 13 \
-        --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+        --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
         --mode light --gtk-theme-light auto --gtk-theme-dark auto \
         --qt-platform-theme qtct --qt-style Fusion \
         --apply-matugen-colors true \
@@ -503,7 +503,7 @@ assert_line "$XDG_CONFIG_HOME/gtk-3.0/settings.ini" "gtk-font-name=Archivo 11"
 if "$ROOT/scripts/apply-theme.sh" \
     --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
     --font-size 11 --mono-size 12 --document-size 13 --font-scale 1.1.2 \
-    --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+    --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
     --mode light --gtk-theme-light auto --gtk-theme-dark auto \
     --qt-platform-theme qtct --qt-style Fusion \
     --apply-matugen-colors true \
@@ -521,7 +521,7 @@ run_terminal() {
     "$ROOT/scripts/apply-theme.sh" \
         --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
         --font-size 11 --mono-size 12 --document-size 13 \
-        --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+        --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
         --mode light --gtk-theme-light auto --gtk-theme-dark auto \
         --qt-platform-theme qtct --qt-style Fusion \
         --apply-matugen-colors true \
@@ -590,7 +590,7 @@ run_route() {
     "$ROOT/scripts/apply-theme.sh" \
         --font "Archivo" --mono-font "Cascadia Mono" \
         --font-size 11 --mono-size 12 --document-size 13 \
-        --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+        --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
         --gtk-theme-light auto --gtk-theme-dark auto \
         --apply-matugen-colors true \
         --backup-enabled false --backup-retention 10 \
@@ -724,212 +724,6 @@ grep -Fxq 'pair=catppuccin-mocha-flamingo' <<<"$probe_out" \
 # that nothing has been rendered), so drop everything this block created.
 rm -rf "$XDG_CONFIG_HOME/Kvantum"
 
-# --- Folder accent overlay: off by default, built only when opted in ---------
-# Needs a real Papirus install to read folder colours from; skip where absent.
-PAPIRUS=""
-for d in /usr/share/icons /usr/local/share/icons; do
-    [[ -d $d/Papirus-Dark/64x64/places ]] && { PAPIRUS="$d/Papirus-Dark"; break; }
-done
-
-if [[ -n $PAPIRUS ]]; then
-    OVERLAY="$XDG_DATA_HOME/icons/Papirus-Dark-DankFolders"
-    printf '@define-color accent_bg_color #e25252;\n' \
-        > "$XDG_CONFIG_HOME/gtk-4.0/dank-colors.css"
-
-    run_folder() {
-        local folder_mode=${TEST_FOLDER_MODE:-dark}
-        "$ROOT/scripts/apply-theme.sh" \
-            --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
-            --font-size 11 --mono-size 12 --document-size 13 \
-            --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
-            --mode "$folder_mode" --gtk-theme-light auto --gtk-theme-dark auto \
-            --qt-platform-theme qtct --qt-style Fusion \
-            --apply-matugen-colors true --sync-kde false --sync-xsettingsd false \
-            --backup-enabled false --backup-retention 10 --no-runtime "$@"
-    }
-
-    run_folder --sync-folder-color false >/dev/null
-    [[ ! -d $OVERLAY ]] || { printf 'Overlay built while the toggle was off\n' >&2; exit 1; }
-    assert_line "$XDG_CONFIG_HOME/gtk-3.0/settings.ini" "gtk-icon-theme-name=Papirus-Dark"
-
-    folder_first_output=$(run_folder --sync-folder-color true)
-    grep -Fqx "ICON_THEME_RELOAD_REQUIRED:Papirus-Dark-DankFolders" <<<"$folder_first_output" \
-        || { printf 'First overlay build did not request an icon reload\n' >&2; exit 1; }
-    [[ -d $OVERLAY ]] || { printf 'Overlay not built with the toggle on\n' >&2; exit 1; }
-    # a red accent must resolve to the `red` folders, not to a themed near-hue
-    [[ $(readlink "$OVERLAY/64x64/places/folder.svg") == *"/folder-red.svg" ]] \
-        || { printf 'Accent did not map to the red folder set\n' >&2; exit 1; }
-    grep -Fqx "Inherits=Papirus-Dark,hicolor" "$OVERLAY/index.theme" \
-        || { printf 'Overlay does not inherit from the base theme\n' >&2; exit 1; }
-    grep -Fqx "X-DmsThemeSync-Signature=Papirus-Dark:red" "$OVERLAY/index.theme" \
-        || { printf 'Overlay signature does not describe its source and colour\n' >&2; exit 1; }
-    [[ $(readlink "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-red") == "Papirus-Dark-DankFolders" ]] \
-        || { printf 'Hidden colour-tagged Qt icon alias symlink was not created\n' >&2; exit 1; }
-    [[ $(stat -c %a "$OVERLAY") == "755" ]] \
-        || { printf 'Overlay directory permissions are not 755 (got %s)\n' "$(stat -c %a "$OVERLAY")" >&2; exit 1; }
-    assert_line "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" "icon_theme=.Papirus-Dark-DankFolders-red"
-
-    # Switching accent colour must keep the previous hidden Qt alias pointed at
-    # the newly swapped overlay until reload-application-theme.sh prunes it after
-    # qt6ct's 3-second timer, so KIconLoader and Dux Files never hit a deleted theme.
-    printf '@define-color accent_bg_color #3584e4;\n' \
-        > "$XDG_CONFIG_HOME/gtk-4.0/dank-colors.css"
-    run_folder --sync-folder-color true >/dev/null
-    [[ $(readlink "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-blue") == "Papirus-Dark-DankFolders" ]] \
-        || { printf 'New blue Qt icon alias symlink was not created\n' >&2; exit 1; }
-    [[ $(readlink "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-red") == "Papirus-Dark-DankFolders" ]] \
-        || { printf 'Previous red Qt icon alias was deleted prematurely before qt6ct reload window\n' >&2; exit 1; }
-    assert_line "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" "icon_theme=.Papirus-Dark-DankFolders-blue"
-    PATH="$RELOAD_BIN:$PATH" DMS_THEME_RELOAD_PRUNE_NOW=1 DMS_THEME_RELOAD_TEST_LOG="$TMP/reload-prune.log" \
-        "$ROOT/scripts/reload-application-theme.sh" >/dev/null
-    [[ ! -L "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-red" ]] \
-        || { printf 'reload-application-theme.sh did not prune stale red Qt icon alias\n' >&2; exit 1; }
-    [[ -L "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-blue" ]] \
-        || { printf 'reload-application-theme.sh pruned the active blue Qt icon alias\n' >&2; exit 1; }
-    # Switch back to red for the assertions below
-    printf '@define-color accent_bg_color #e25252;\n' \
-        > "$XDG_CONFIG_HOME/gtk-4.0/dank-colors.css"
-    run_folder --sync-folder-color true >/dev/null
-    PATH="$RELOAD_BIN:$PATH" DMS_THEME_RELOAD_PRUNE_NOW=1 DMS_THEME_RELOAD_TEST_LOG="$TMP/reload-prune2.log" \
-        "$ROOT/scripts/reload-application-theme.sh" >/dev/null
-    assert_line "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" "icon_theme=.Papirus-Dark-DankFolders-red"
-    # Papirus reaches its folder icons through ~220 relative aliases per size.
-    # GTK apps ask for `folder`; KDE apps ask for `inode-directory`. Carry only
-    # the former and Thunar and Dolphin show two different folder colours.
-    for alias_icon in inode-directory gtk-directory folder_open desktop; do
-        [[ -L $OVERLAY/64x64/places/$alias_icon.svg ]] \
-            || { printf 'Overlay is missing the %s alias\n' "$alias_icon" >&2; exit 1; }
-        [[ $(readlink -f "$OVERLAY/64x64/places/$alias_icon.svg") == *"-red"* ]] \
-            || { printf '%s does not resolve to the accent colour\n' "$alias_icon" >&2; exit 1; }
-    done
-    # HiDPI directories must carry Scale, or @2x lookups silently miss
-    grep -Fqx "Scale=2" "$OVERLAY/index.theme" \
-        || { printf 'Overlay index.theme lacks Scale for @2x dirs\n' >&2; exit 1; }
-    [[ -z $(find "$OVERLAY" -xtype l -print -quit) ]] \
-        || { printf 'Overlay contains broken symlinks\n' >&2; exit 1; }
-    # The helper builds the overlay but never applies it: Dux owns the icon
-    # theme, and writing the overlay name straight into gsettings would trip
-    # Dux's own drift check and unmanage the theme.
-    assert_line "$XDG_CONFIG_HOME/gtk-3.0/settings.ini" "gtk-icon-theme-name=Papirus-Dark"
-
-    # Rebuilding the same derived theme must stay quiet: the D-Bus reload is
-    # reserved for semantic changes, not every automatic synchronization.
-    folder_repeat_output=$(run_folder --sync-folder-color true)
-    ! grep -Fq "ICON_THEME_RELOAD_REQUIRED:" <<<"$folder_repeat_output" \
-        || { printf 'Unchanged overlay requested a redundant icon reload\n' >&2; exit 1; }
-
-    # The theme name remains stable across a mode flip, but its inheritance
-    # changes. That exact transition used to leave Dolphin's toolbar pixmaps
-    # cached until the application was restarted.
-    if [[ -d ${PAPIRUS%-Dark}/64x64/places ]]; then
-        folder_light_output=$(TEST_FOLDER_MODE=light run_folder --sync-folder-color true)
-        grep -Fqx "Inherits=Papirus,hicolor" "$OVERLAY/index.theme" \
-            || { printf 'Light mode did not derive the overlay from Papirus\n' >&2; exit 1; }
-        grep -Fq "ICON_THEME_RELOAD_REQUIRED:" <<<"$folder_light_output" \
-            || { printf 'Dark-to-light overlay change did not request an icon reload\n' >&2; exit 1; }
-
-        folder_dark_output=$(run_folder --sync-folder-color true)
-        grep -Fqx "Inherits=Papirus-Dark,hicolor" "$OVERLAY/index.theme" \
-            || { printf 'Dark mode did not restore the Papirus-Dark inheritance\n' >&2; exit 1; }
-        grep -Fq "ICON_THEME_RELOAD_REQUIRED:" <<<"$folder_dark_output" \
-            || { printf 'Light-to-dark overlay change did not request an icon reload\n' >&2; exit 1; }
-    fi
-
-    # turning it back off removes the generated theme
-    folder_remove_output=$(run_folder --sync-folder-color false)
-    [[ ! -d $OVERLAY ]] || { printf 'Overlay survived the toggle being turned off\n' >&2; exit 1; }
-    [[ ! -L "$XDG_DATA_HOME/icons/.Papirus-Dark-DankFolders-red" ]] \
-        || { printf 'Hidden Qt icon alias symlink survived the toggle being turned off\n' >&2; exit 1; }
-    assert_line "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" "icon_theme=Papirus-Dark"
-    grep -Fq "ICON_THEME_RELOAD_REQUIRED:" <<<"$folder_remove_output" \
-        || { printf 'Removing the active overlay did not request an icon reload\n' >&2; exit 1; }
-    assert_line "$XDG_CONFIG_HOME/gtk-3.0/settings.ini" "gtk-icon-theme-name=Papirus-Dark"
-
-    # --- Dark mode derives the overlay from the base's dark variant -----------
-    #
-    # folderColorBaseTheme remembers a light base ("Papirus"); in dark mode the
-    # overlay must keep that name — the QML side recomputes it — but inherit
-    # Papirus-Dark, or every monochrome action icon renders #444444 against a
-    # near-black palette.
-    if [[ -d ${PAPIRUS%-Dark}/64x64/places ]]; then
-        OVERLAY_LIGHTBASE="$XDG_DATA_HOME/icons/Papirus-DankFolders"
-        run_folder --sync-folder-color true --folder-base-theme Papirus >/dev/null
-        [[ -d $OVERLAY_LIGHTBASE ]] \
-            || { printf 'Overlay not named after the configured base\n' >&2; exit 1; }
-        grep -Fqx "Inherits=Papirus-Dark,hicolor" "$OVERLAY_LIGHTBASE/index.theme" \
-            || { printf 'Dark mode did not derive the overlay from Papirus-Dark\n' >&2; exit 1; }
-        run_folder --sync-folder-color false --folder-base-theme Papirus >/dev/null
-        [[ ! -d $OVERLAY_LIGHTBASE ]] \
-            || { printf 'Light-base overlay survived the toggle being turned off\n' >&2; exit 1; }
-    fi
-
-    # --- Catppuccin: match the theme exactly, not approximately ---------------
-    #
-    # papirus-folders-catppuccin ships 4 flavours x 14 accents. When the GTK
-    # theme is a Catppuccin the folders can come from the same palette, so the
-    # flavour follows the colour mode and only the accent is matched by hue.
-    if [[ -e $PAPIRUS/64x64/places/folder-cat-mocha-blue.svg ]]; then
-        mkdir -p "$XDG_DATA_HOME/themes/Catppuccin-Yellow-Dark" \
-                 "$XDG_DATA_HOME/themes/Catppuccin-Yellow-Light"
-
-        cat_folder() { # $1=accent $2=mode $3=gtk theme -> folder-*.svg target
-            printf '@define-color accent_bg_color %s;\n' "$1" \
-                > "$XDG_CONFIG_HOME/gtk-4.0/dank-colors.css"
-            rm -rf "$OVERLAY"
-            "$ROOT/scripts/apply-theme.sh" --compositor generic --mode "$2" \
-                --gtk-theme-dark "$3" --gtk-theme-light "$3" \
-                --icon-theme Papirus-Dark --sync-folder-color true \
-                --folder-base-theme Papirus-Dark --sync-kde false \
-                --sync-xsettingsd false --backup-enabled false --no-runtime >/dev/null 2>&1
-            basename "$(readlink "$OVERLAY/64x64/places/folder.svg")"
-        }
-
-        [[ $(cat_folder '#b6c4ff' dark Catppuccin-Yellow-Dark) == folder-cat-mocha-lavender.svg ]] \
-            || { printf 'Catppuccin GTK theme did not map the accent to a mocha folder\n' >&2; exit 1; }
-        [[ $(cat_folder '#b6c4ff' light Catppuccin-Yellow-Light) == folder-cat-latte-lavender.svg ]] \
-            || { printf 'Light mode did not map the accent to a latte folder\n' >&2; exit 1; }
-
-        # Catppuccin draws the paper inside the folder in the flavour's `text`
-        # colour — a lavender at chroma ~16 — while rosewater sits at chroma 8.
-        # Pick "most saturated fill" and folder-cat-mocha-rosewater reads as a
-        # lavender, so a lavender accent would land on the pink folders.
-        [[ $(cat_folder '#f2cdcd' dark Catppuccin-Yellow-Dark) == folder-cat-mocha-flamingo.svg ]] \
-            || { printf 'Pastel accent did not map to its own folder (paper colour won)\n' >&2; exit 1; }
-
-        # A non-Catppuccin GTK theme keeps the plain Papirus palette.
-        [[ $(cat_folder '#e25252' dark Adwaita) == folder-red.svg ]] \
-            || { printf 'Non-Catppuccin theme did not use the plain folder palette\n' >&2; exit 1; }
-
-        # papirus-folders-catppuccin is an optional dependency: a Catppuccin GTK
-        # theme on a machine that only has plain Papirus must fall back to the
-        # nearest plain colour, not fail and not skip the overlay.
-        NOCAT="$XDG_DATA_HOME/icons/Papirus-NoCat"
-        mkdir -p "$NOCAT/64x64/places"
-        cp -a "$PAPIRUS/64x64/places/." "$NOCAT/64x64/places/"
-        rm -f "$NOCAT/64x64/places/"folder-cat-*
-        cp "$PAPIRUS/index.theme" "$NOCAT/index.theme"
-        printf '@define-color accent_bg_color #b6c4ff;\n' \
-            > "$XDG_CONFIG_HOME/gtk-4.0/dank-colors.css"
-        "$ROOT/scripts/apply-theme.sh" --compositor generic --mode dark \
-            --gtk-theme-dark Catppuccin-Yellow-Dark --icon-theme Papirus-Dark \
-            --sync-folder-color true --folder-base-theme Papirus-NoCat \
-            --sync-kde false --sync-xsettingsd false --backup-enabled false \
-            --no-runtime >/dev/null 2>&1
-        [[ $(basename "$(readlink "$XDG_DATA_HOME/icons/Papirus-NoCat-DankFolders/64x64/places/folder.svg")") == folder-indigo.svg ]] \
-            || { printf 'Catppuccin theme without the cat-* folders did not fall back to a plain colour\n' >&2; exit 1; }
-        rm -rf "$NOCAT" "$XDG_DATA_HOME/icons/Papirus-NoCat-DankFolders" \
-            "$XDG_DATA_HOME/icons/."*"-DankFolders-"*
-
-        rm -rf "$OVERLAY"
-        printf '@define-color accent_bg_color #e25252;\n' \
-            > "$XDG_CONFIG_HOME/gtk-4.0/dank-colors.css"
-    else
-        printf 'catppuccin folders: skipped (papirus-folders-catppuccin not installed)\n'
-    fi
-else
-    printf 'folder overlay: skipped (no Papirus-Dark installed)\n'
-fi
-
 # --- Cursor accent: nearest installed Bibata-Material-* variant by hue --------
 #
 # The helper only reports a choice; Dux applies it. So the whole contract here
@@ -946,7 +740,7 @@ run_cursor() {
     "$ROOT/scripts/apply-theme.sh" \
         --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
         --font-size 11 --mono-size 12 --document-size 13 \
-        --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+        --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
         --mode dark --gtk-theme-light auto --gtk-theme-dark auto \
         --qt-platform-theme qtct --qt-style Fusion \
         --apply-matugen-colors true --sync-kde false --sync-xsettingsd false \
@@ -1012,7 +806,7 @@ run_reconcile() {
     "$ROOT/scripts/apply-theme.sh" \
         --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
         --font-size 11 --mono-size 12 --document-size 13 \
-        --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+        --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
         --mode light --gtk-theme-light auto --gtk-theme-dark auto \
         --qt-platform-theme qtct --qt-style Fusion --apply-matugen-colors true \
         --sync-kde false --sync-xsettingsd false \
@@ -1040,7 +834,7 @@ if command -v flatpak >/dev/null 2>&1; then
         "$ROOT/scripts/apply-theme.sh" \
             --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
             --font-size 11 --mono-size 12 --document-size 13 \
-            --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+            --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
             --mode light --gtk-theme-light auto --gtk-theme-dark auto \
             --qt-platform-theme qtct --qt-style Fusion --apply-matugen-colors true \
             --sync-kde false --sync-xsettingsd false \
@@ -1051,7 +845,7 @@ if command -v flatpak >/dev/null 2>&1; then
     grep -q 'DRY-RUN: flatpak override' <<<"$(flatpak_dry --sync-flatpak false)" \
         && { printf 'Flatpak overrides attempted with the toggle off\n' >&2; exit 1; }
     # the icon theme name must reach the sandbox, or Flatpak apps keep the old one
-    grep -q 'ICON_THEME=Papirus-Dark' <<<"$(flatpak_dry --sync-flatpak true)" \
+    grep -q 'ICON_THEME=Adwaita' <<<"$(flatpak_dry --sync-flatpak true)" \
         || { printf 'Icon theme missing from the flatpak override\n' >&2; exit 1; }
     grep -q -- '--unset-env=GTK_THEME' <<<"$(flatpak_dry --sync-flatpak true)" \
         || { printf 'Legacy GTK_THEME is not cleared from the flatpak override\n' >&2; exit 1; }
@@ -1073,7 +867,7 @@ if command -v flatpak >/dev/null 2>&1; then
     printf '%s\n' \
         '#!/bin/sh' \
         'if [ "$1" = override ] && [ "$2" = --user ] && [ "$3" = --show ]; then' \
-        '  printf "[Context]\\nfilesystems=xdg-config/gtk-3.0:ro;xdg-config/gtk-4.0:ro;\\n\\n[Environment]\\nGTK_THEME=adw-gtk3-dark\\nICON_THEME=Papirus-Dark\\n"' \
+        '  printf "[Context]\\nfilesystems=xdg-config/gtk-3.0:ro;xdg-config/gtk-4.0:ro;\\n\\n[Environment]\\nGTK_THEME=adw-gtk3-dark\\nICON_THEME=Adwaita\\n"' \
         'fi' > "$fake_bin/flatpak"
     chmod +x "$fake_bin/flatpak"
     legacy_out=$(PATH="$fake_bin:$PATH" flatpak_dry --sync-flatpak false)
@@ -1093,7 +887,7 @@ run_kvantum() {
     "$ROOT/scripts/apply-theme.sh" \
         --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
         --font-size 11 --mono-size 12 --document-size 13 \
-        --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+        --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
         --mode dark --gtk-theme-light auto --gtk-theme-dark auto \
         --qt-platform-theme qtct --apply-matugen-colors true \
         --sync-kde false --sync-xsettingsd false \
@@ -1138,7 +932,7 @@ printf '[General]\nColorScheme=DankMatugen\nName=Dank Shell (matugen)\n\n[Colors
 run_uniform() {
     "$ROOT/scripts/apply-theme.sh" --compositor generic \
         --font Archivo --mono-font "Cascadia Mono" \
-        --icon-theme Papirus-Dark --cursor-theme Breeze \
+        --icon-theme Adwaita --cursor-theme Breeze \
         --mode dark --qt-platform-theme qtct --apply-matugen-colors true \
         --sync-xsettingsd false --backup-enabled false --no-runtime "$@" 2>&1
 }
@@ -1262,7 +1056,7 @@ qt_note() { # $1=platform theme  $2=style  -> reconcile lines only
     env -u QT_QPA_PLATFORMTHEME -u QT_QPA_PLATFORMTHEME_QT6 \
         "$ROOT/scripts/apply-theme.sh" --compositor generic \
         --font Archivo --mono-font "Cascadia Mono" \
-        --icon-theme Papirus-Dark --cursor-theme Breeze \
+        --icon-theme Adwaita --cursor-theme Breeze \
         --mode dark --sync-kde false --sync-xsettingsd false \
         --backup-enabled false --no-runtime \
         --qt-platform-theme "$1" --qt-style "$2" 2>&1 | grep '^reconcile:' || true
@@ -1403,7 +1197,7 @@ for owner in portal legacy; do
     flags=()
     [[ $owner != portal ]] || flags+=(--portal-icons)
     ICON_WRITE_LOG="$TMP/$owner" PATH="$STUBS:$PATH" \
-        "$ROOT/scripts/apply-theme.sh" --compositor generic --icon-theme Papirus-Dark \
+        "$ROOT/scripts/apply-theme.sh" --compositor generic --icon-theme Adwaita \
         --sync-kde false --sync-xsettingsd false --backup-enabled false "${flags[@]}" >/dev/null 2>&1
     grep -q 'interface font-name ' "$TMP/$owner"
 done
@@ -1441,17 +1235,6 @@ HOME="$legacy_home" "$ROOT/scripts/theme-snapshot.sh" backup --retention 1 --no-
 [[ -d $legacy_home/.local/state/DankMaterialShell/plugins/dmsThemeSync/backups ]] \
     || { printf 'Legacy state root was not used when it was the only one present\n' >&2; exit 1; }
 rm -rf "$legacy_home"
-
-# Dux 2.1's gtk-3.0/icon-theme.dms-backup must never retain a transient
-# *-DankFolders overlay suffix, or restoring "System Default" after turning
-# folder accent sync off would restore a deleted overlay directory.
-printf 'Papirus-Dark-DankFolders\n' > "$XDG_CONFIG_HOME/gtk-3.0/icon-theme.dms-backup"
-"$ROOT/scripts/apply-theme.sh" --compositor generic --qt-platform-theme preserve \
-    --qt-style preserve --sync-folder-color false --sync-kde false \
-    --sync-xsettingsd false --backup-enabled false --no-runtime >/dev/null 2>&1
-[[ $(cat "$XDG_CONFIG_HOME/gtk-3.0/icon-theme.dms-backup") == "Papirus-Dark" ]] \
-    || { printf 'icon-theme.dms-backup retained -DankFolders suffix\n' >&2; exit 1; }
-rm -f "$XDG_CONFIG_HOME/gtk-3.0/icon-theme.dms-backup"
 
 # --- App backgrounds (depth + tint) across GTK, KDE/Qt and Kvantum ----------
 mkdir -p "$XDG_CACHE_HOME/dms"
@@ -1530,7 +1313,7 @@ run_surfaces() {
     env -u NIRI_SOCKET DMS_THEME_SYNC_LIB_DIRS="$FAKE_KV" "$ROOT/scripts/apply-theme.sh" \
         --font "Archivo" --mono-font "Cascadia Mono" --document-font "Literata" \
         --font-size 11 --mono-size 12 --document-size 13 \
-        --icon-theme "Papirus-Dark" --cursor-theme "Breeze" --cursor-size 32 \
+        --icon-theme "Adwaita" --cursor-theme "Breeze" --cursor-size 32 \
         --gtk-theme-light auto --gtk-theme-dark auto \
         --qt-platform-theme qtct --apply-matugen-colors true \
         --backup-enabled false --backup-retention 10 \
@@ -1652,7 +1435,7 @@ qtengine_out=$(env -u NIRI_SOCKET -u QT_QPA_PLATFORMTHEME -u QT_QPA_PLATFORMTHEM
     --font "Fira Sans" --mono-font "OpenMono Nerd" \
     --font-size 10 --mono-size 13 --document-size 11 --font-scale 1.2 \
     --font-weight 57 --opentype-weight 500 \
-    --icon-theme Papirus-Dark --cursor-theme Breeze \
+    --icon-theme Adwaita --cursor-theme Breeze \
     --apply-matugen-colors true --defer-qt-colors false \
     --uniform-list-bg true --sync-kde true --sync-xsettingsd false \
     --backup-enabled false --no-runtime 2>&1)
@@ -1666,7 +1449,7 @@ theme = cfg["theme"]
 assert theme["font"] == {"family": "Fira Sans", "size": 12, "weight": 500}, theme["font"]
 assert theme["fontFixed"] == {"family": "OpenMono Nerd", "size": 16, "weight": 500}, theme["fontFixed"]
 assert theme["style"] == "Breeze", theme["style"]
-assert theme["iconTheme"] == "Papirus-Dark", theme["iconTheme"]
+assert theme["iconTheme"] == "Adwaita", theme["iconTheme"]
 assert theme["quickStyle"] == "org.kde.desktop", theme
 assert isinstance(theme.get("colorScheme"), str) and theme["colorScheme"].startswith(sys.argv[2]), theme.get("colorScheme")
 assert cfg["misc"] == {"wheelScrollLines": 5}, cfg["misc"]
@@ -1680,7 +1463,7 @@ env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
     --font "Fira Sans" --mono-font "OpenMono Nerd" \
     --font-size 11 --mono-size 14 --document-size 12 \
     --font-weight 50 --opentype-weight 400 \
-    --icon-theme Papirus-Dark --cursor-theme Breeze \
+    --icon-theme Adwaita --cursor-theme Breeze \
     --apply-matugen-colors true --defer-qt-colors true \
     --uniform-list-bg false --sync-kde false --sync-xsettingsd false \
     --backup-enabled false --no-runtime >/dev/null

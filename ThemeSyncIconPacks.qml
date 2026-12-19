@@ -13,10 +13,8 @@ QtObject {
     property var generatedPreviews: []
     property int revision: 0
     property var generator: null
-    property var folders: null
     property var library: ({})
     readonly property bool generatorReady: generator?.code === "self-colored"
-    readonly property bool canRecolor: !!folders?.supported && Theme.matugenAvailable
     readonly property var styles: offers("app-style-glass") ? ["color", "tinted", "themed", "monochrome", "glass"] : ["color", "tinted", "themed", "monochrome"]
     readonly property var finishes: offers("highlight") ? ["flat", "shaded", "highlight", "both"] : ["flat", "shaded"]
     readonly property bool strengthAvailable: offers("finish-strength") && (SettingsData.iconFinish !== "flat" || SettingsData.iconAppStyle === "glass")
@@ -59,7 +57,6 @@ QtObject {
 
     function refresh() {
         ++revision;
-        folders = null;
         generatedPreviews = [];
         if (!active) {
             library = {};
@@ -74,13 +71,12 @@ QtObject {
         // "supported" concerns folder recoloring. Dux Icons returns false
         // with "self-colored" even when its own generator is fully working.
         probe("dux-icons", result => packs.generator = result);
-        if (themeName && themeName !== "System Default" && themeName !== "dux-icons")
-            probe(themeName.replace(/-DankFolders$/, ""), result => packs.folders = result);
         query(["icon-theme", "list"], result => packs.library = result || {});
         // Dux 2.2.0's library can return inherited Adwaita art even for a
         // complete Dux Icons generation. Show only files from this build.
         const state = SettingsData.iconFolderState;
         if (themeName !== "dux-icons" || state?.base !== themeName ||
+                mode !== (SessionData.isLightMode ? "light" : "dark") ||
                 !/^dux-icons-dms-[0-9a-f]{8}$/.test(generation) || typeof state.dir !== "string" ||
                 !state.dir.startsWith("/") || !state.dir.endsWith("/" + generation))
             return;

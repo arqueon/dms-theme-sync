@@ -107,7 +107,6 @@ PluginSettings {
     readonly property bool dms21: typeof SettingsData.interfaceStyle !== "undefined" || typeof SettingsData.density !== "undefined"
     // Probe features individually so older shells can load the same panel.
     readonly property bool dux22Icons: typeof SettingsData.iconFolderRecolor !== "undefined"
-    readonly property bool nativeFolderRecolor: dux22Icons && !!SettingsData.iconFolderRecolor
     readonly property bool hasProfiles: typeof PopoutService.toggleProfilePicker === "function"
     readonly property bool dux22ColorAppIcons: !SettingsData.iconAppStyle || SettingsData.iconAppStyle === "color"
     readonly property bool dux22TiledAppIcons: dux22ColorAppIcons || SettingsData.iconAppStyle === "tinted"
@@ -171,7 +170,6 @@ PluginSettings {
         mode: (root.iconThemePerMode ? root.editLightIcons : SessionData.isLightMode) ? "light" : "dark"
         generation: root.dux22Icons ? SettingsData.iconFolderState?.applied || "" : ""
     }
-    property string iconThemeValue: SettingsData.iconTheme || "System Default"
     property string requestedIconTheme: ""
     property bool requestedIconThemeLight: false
     property string iconThemeSelectionStatus: ""
@@ -181,23 +179,11 @@ PluginSettings {
     // what Qt always builds in, so the dropdowns are usable if qtdiag is absent.
     property var availableQtPlatformThemes: ["preserve", "qtct"]
     property var availableQtStyles: ["preserve", "Fusion", "Windows"]
-    // Only Papirus ships the folder colour variants the accent sync needs. Once
-    // the overlay is applied, SettingsData.iconTheme is the overlay, so test the
-    // base theme rather than the applied one.
     readonly property bool iconThemePerMode: typeof SettingsData.iconThemePerMode !== "undefined" ? SettingsData.iconThemePerMode : false
     readonly property string iconThemeDark: typeof SettingsData.iconThemeDark !== "undefined" ? SettingsData.iconThemeDark : (SettingsData.iconTheme || "System Default")
     readonly property string iconThemeLight: typeof SettingsData.iconThemeLight !== "undefined" ? SettingsData.iconThemeLight : (SettingsData.iconTheme || "System Default")
+    readonly property bool editingActiveMode: !iconThemePerMode || editLightIcons === SessionData.isLightMode
     readonly property bool pickedDuxIcons: dux22Icons && editedIconTheme === "dux-icons"
-    readonly property bool iconThemeSupportsFolderColor: (SettingsData.iconTheme || "").replace(/-DankFolders$/, "").indexOf("Papirus") === 0
-    readonly property bool iconThemeDarkSupportsFolderColor: iconThemeDark.replace(/-DankFolders$/, "").indexOf("Papirus") === 0
-    readonly property bool iconThemeLightSupportsFolderColor: iconThemeLight.replace(/-DankFolders$/, "").indexOf("Papirus") === 0
-    readonly property var installedPapirusThemes: installedIconThemes.filter(function(name) {
-        return name.indexOf("Papirus") === 0 && !name.endsWith("-DankFolders");
-    })
-    readonly property bool papirusInstalled: installedPapirusThemes.length > 0
-    readonly property string preferredPapirusTheme: installedPapirusThemes.indexOf("Papirus-Dark") !== -1 ? "Papirus-Dark" : (installedPapirusThemes.indexOf("Papirus") !== -1 ? "Papirus" : (installedPapirusThemes[0] || ""))
-    readonly property bool anyIconModeSupportsFolderColor: iconThemePerMode ? (iconThemeDarkSupportsFolderColor || iconThemeLightSupportsFolderColor) : iconThemeSupportsFolderColor
-    readonly property string folderColorCapabilityReason: iconThemeSupportsFolderColor ? (iconThemePerMode ? "Ready in the current mode. Dark: " + iconThemeDark + "; light: " + iconThemeLight + "." : "ready") : (papirusInstalled ? "Papirus is installed, but the current " + (SessionData.isLightMode ? "light" : "dark") + " mode uses " + (SettingsData.iconTheme || "System Default") + "." : "Papirus is not installed.")
     readonly property bool hasDmsCursorThemes: typeof SettingsData !== "undefined" && Array.isArray(SettingsData.availableCursorThemes) && SettingsData.availableCursorThemes.some(function(name) {
         return name && name !== "System Default";
     })
@@ -814,7 +800,6 @@ PluginSettings {
 
         requestedIconTheme = value;
         requestedIconThemeLight = targetLight;
-        iconThemeValue = value;
         iconThemeSelectionStatus = "Applying " + value + "…";
         if (typeof SettingsData.setIconThemeForMode === "function")
             SettingsData.setIconThemeForMode(value, targetLight);
@@ -958,25 +943,13 @@ PluginSettings {
         interval: 1200
         onTriggered: {
             const canonical = root.requestedIconThemeLight ? root.iconThemeLight : root.iconThemeDark;
-            // The daemon may already have applied the selected Papirus accent.
-            const accented = root.requestedIconTheme.startsWith("Papirus") && canonical === root.requestedIconTheme + "-DankFolders";
-            if (canonical === root.requestedIconTheme || accented) {
-                root.iconThemeValue = canonical;
+            if (canonical === root.requestedIconTheme) {
                 root.iconThemeSelectionStatus = "";
                 return ;
             }
-            root.iconThemeValue = canonical;
             root.iconThemeSelectionStatus = "Dux kept " + canonical + " instead of " + root.requestedIconTheme + ".";
             ToastService.showError("Icon theme was not changed", root.iconThemeSelectionStatus);
         }
-    }
-
-    Connections {
-        function onIconThemeChanged() {
-            root.iconThemeValue = SettingsData.iconTheme || "System Default";
-        }
-
-        target: SettingsData
     }
 
     Connections {

@@ -8,13 +8,11 @@ export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config"
 export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
 export DMS_THEME_SYNC_ICON_DIRS="$XDG_DATA_HOME/icons"
 icons="$DMS_THEME_SYNC_ICON_DIRS"
-overlay=Papirus-Dark-DankFolders
 generated=dux-icons-dms-abc12345
-mkdir -p "$icons/$overlay" "$icons/Stale-DankFolders" "$icons/$generated"
+mkdir -p "$icons/$generated" "$icons/OtherTheme"
 printf '[Icon Theme]\nName=Dux Icons\n' > "$icons/$generated/index.theme"
 apply_icons() {
-    "$ROOT/scripts/apply-theme.sh" --icon-theme "$1" --folder-base-theme dux-icons \
-        --keep-folder-overlay "$2" --mode light --sync-folder-color false --qt-platform-theme qtct \
+    "$ROOT/scripts/apply-theme.sh" --icon-theme "$1" --portal-icons --mode light --qt-platform-theme qtct \
         --sync-kde true --sync-xsettingsd true --no-runtime --backup-enabled false
 }
 assert_generation() {
@@ -25,24 +23,31 @@ assert_generation() {
     grep -Fxq "Theme=$generated" "$XDG_CONFIG_HOME/kdeglobals"
     grep -Fq "Net/IconThemeName \"$generated\"" "$XDG_CONFIG_HOME/xsettingsd/xsettingsd.conf"
 }
-apply_icons "$generated" "$overlay" > "$TMP/log"
+apply_icons "$generated" > "$TMP/log"
 assert_generation
-[[ -d $icons/$overlay && ! -d $icons/Stale-DankFolders ]]
+[[ -d $icons/OtherTheme ]]
 for pending in dux-icons dux-icons-dms-deadbeef; do
-    apply_icons "$pending" "$overlay" > "$TMP/log"
+    apply_icons "$pending" > "$TMP/log"
     grep -Fq 'waiting for Dux generation' "$TMP/log"
     assert_generation
 done
-apply_icons 'System Default' '' > "$TMP/log"
-[[ ! -d $icons/$overlay && -f $icons/$generated/index.theme ]]
+apply_icons 'System Default' > "$TMP/log"
+[[ -d $icons/OtherTheme && -f $icons/$generated/index.theme ]]
 assert_generation
-printf 'Dux 2.2 staged icons and inactive Papirus overlays: ok\n'
+# The removed helper flags must not be accepted or trigger any writes.
+for flag in --sync-folder-color --folder-base-theme --keep-folder-overlay; do
+    if "$ROOT/scripts/apply-theme.sh" --no-runtime "$flag" true > "$TMP/log" 2>&1; then
+        exit 1
+    fi
+    grep -Fq "Unknown option: $flag" "$TMP/log"
+done
+assert_generation
+printf 'Dux Icons generation, missing stages and retired options: ok\n'
 
-# Run the asynchronous GTK refresh to completion with a fake session. The
-# same input must pulse the icon theme on older Dux only.
+# A reload must never pulse the icon theme, even for a saved legacy name.
 mkdir -p "$TMP/bin"
 export PATH="$TMP/bin:$PATH" ICON_WRITES="$TMP/writes"
-unset DMS_THEME_RELOAD_PRUNE_NOW DMS_THEME_RELOAD_TEST_LOG
+unset DMS_THEME_RELOAD_TEST_LOG
 cat > "$TMP/bin/gsettings" <<'STUB'
 #!/usr/bin/env bash
 [[ $2 == org.gnome.desktop.interface && $3 == icon-theme ]] || exit 0
@@ -54,12 +59,7 @@ STUB
 printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/bin/dbus-send"
 cp "$TMP/bin/dbus-send" "$TMP/bin/sleep"
 chmod +x "$TMP/bin/"*
-reload_icons() {
-    : > "$ICON_WRITES"
-    bash -c 'trap wait EXIT; source "$0" "$@"' "$ROOT/scripts/reload-application-theme.sh" "$@"
-}
-reload_icons --portal-icons
+: > "$ICON_WRITES"
+bash -c 'trap wait EXIT; source "$0"' "$ROOT/scripts/reload-application-theme.sh"
 [[ ! -s $ICON_WRITES ]]
-reload_icons
-printf 'Papirus-Dark\n%s\n' "$overlay" | diff - "$ICON_WRITES"
-printf 'Dux 2.2 portal and legacy GTK refresh: ok\n'
+printf 'GTK refresh leaves the icon theme untouched: ok\n'

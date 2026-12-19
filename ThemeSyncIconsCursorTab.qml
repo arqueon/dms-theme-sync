@@ -40,33 +40,18 @@ Column {
     spacing: Theme.spacingM
 
     SectionHeader {
-        text: "Icons & folder accents"
+        text: "Icons"
     }
 
     Column {
         width: parent.width
         spacing: Theme.spacingS
 
-        StyledText {
-            text: "Icon theme"
-            font.pixelSize: Theme.fontSizeMedium
-            font.weight: Font.Medium
-            color: Theme.surfaceText
-        }
-
-        StyledText {
-            width: parent.width
-            text: root.iconThemePerMode ? "Updates Dux's separate light and dark icon themes" : "Updates the canonical Dux icon theme"
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.surfaceVariantText
-            wrapMode: Text.WordWrap
-        }
-
         DToggle {
             width: parent.width
             visible: typeof SettingsData.iconThemePerMode !== "undefined"
             text: "Separate light and dark themes"
-            description: "Use a different icon theme for each appearance mode. Folder-color overlays are derived independently."
+            description: "Choose a pack for each mode. Editing a mode keeps the desktop in its current appearance."
             checked: root.iconThemePerMode
             onToggled: function(isChecked) {
                 if (typeof SettingsData.setIconThemePerMode === "function")
@@ -74,54 +59,31 @@ Column {
             }
         }
 
-        DDropdown {
+        DButtonGroup {
             width: parent.width
-            visible: !root.iconThemePerMode
-            enableFuzzySearch: true
-            currentValue: root.iconThemeDark
-            options: root.installedIconThemes.map(root.iconThemeLabel)
-            optionValues: root.installedIconThemes
-            onValueChanged: function(value) {
-                root.selectIconTheme(value, false);
+            visible: root.iconThemePerMode
+            fillWidth: true
+            model: ["Dark mode", "Light mode"]
+            currentIndex: root.editLightIcons ? 1 : 0
+            onSelectionChanged: function(index, selected) {
+                if (selected)
+                    root.editLightIcons = index === 1;
             }
         }
 
         StyledText {
-            visible: root.iconThemePerMode
-            text: "Dark mode icon theme"
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.surfaceVariantText
+            text: root.iconThemePerMode ? (root.editLightIcons ? "Light mode icon pack" : "Dark mode icon pack") : "Icon pack"
+            font.pixelSize: Theme.fontSizeMedium
+            color: Theme.surfaceText
         }
 
         DDropdown {
             width: parent.width
-            visible: root.iconThemePerMode
             enableFuzzySearch: true
-            currentValue: root.iconThemeDark
             options: root.installedIconThemes.map(root.iconThemeLabel)
             optionValues: root.installedIconThemes
-            onValueChanged: function(value) {
-                root.selectIconTheme(value, false);
-            }
-        }
-
-        StyledText {
-            visible: root.iconThemePerMode
-            text: "Light mode icon theme"
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.surfaceVariantText
-        }
-
-        DDropdown {
-            width: parent.width
-            visible: root.iconThemePerMode
-            enableFuzzySearch: true
-            currentValue: root.iconThemeLight
-            options: root.installedIconThemes.map(root.iconThemeLabel)
-            optionValues: root.installedIconThemes
-            onValueChanged: function(value) {
-                root.selectIconTheme(value, true);
-            }
+            Binding on currentValue { value: root.editedIconTheme }
+            onValueChanged: value => root.selectIconTheme(value, root.iconThemePerMode && root.editLightIcons)
         }
 
         StyledText {
@@ -138,6 +100,12 @@ Column {
             spacing: Theme.spacingS
             visible: root.dux22Icons
 
+            DButton {
+                visible: root.packs.generatorReady && !root.pickedDuxIcons
+                text: "Use Dux Icons"
+                iconName: "palette"
+                onClicked: root.selectIconTheme("dux-icons", root.iconThemePerMode && root.editLightIcons)
+            }
             DButton {
                 text: "Manage icon packs"
                 iconName: "interests"
@@ -163,48 +131,19 @@ Column {
             wrapMode: Text.WordWrap
         }
 
-        DButtonGroup {
-            width: parent.width
-            visible: root.dux22Icons && root.iconThemePerMode
-            fillWidth: true
-            model: ["Preview dark", "Preview light"]
-            currentIndex: root.editLightIcons ? 1 : 0
-            onSelectionChanged: function(index, selected) {
-                if (selected)
-                    root.editLightIcons = index === 1;
-            }
-        }
-
         PackPreview {
             sources: root.packs.previews(root.editedIconTheme === "System Default" ? SettingsData.systemDefaultIconTheme : root.editedIconTheme, false)
         }
 
         StyledText {
             width: parent.width
-            visible: root.pickedDuxIcons && root.packs.generatorReady && !root.packs.generatedPreviews.length
-            text: "Dux shows the generated icons once this pack is active and ready."
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.surfaceVariantText
-            wrapMode: Text.WordWrap
-        }
-
-        DToggle {
-            width: parent.width
-            visible: root.dux22Icons && (!root.pickedDuxIcons || root.nativeFolderRecolor)
-            enabled: root.nativeFolderRecolor || root.packs.canRecolor
-            text: "Match folder colors to theme"
-            description: "Dux applies this to compatible packs in both modes. Dux Icons already follows the palette."
-            checked: root.nativeFolderRecolor
-            onToggled: function(isChecked) {
-                if (!isChecked || root.packs.canRecolor)
-                    SettingsData.set("iconFolderRecolor", isChecked);
+            visible: root.pickedDuxIcons && root.packs.generatorReady
+            text: {
+                const note = "Dux colors app, folder and file icons from your palette. Styling applies wherever you use Dux Icons.";
+                if (!root.editingActiveMode)
+                    return note + " Switch the desktop to this mode to see its colors.";
+                return root.packs.generatedPreviews.length ? note : note + " The preview appears when generation finishes.";
             }
-        }
-
-        StyledText {
-            width: parent.width
-            visible: root.dux22Icons && !root.pickedDuxIcons && !root.packs.canRecolor
-            text: root.editedIconTheme === "System Default" ? "Select a pack to check folder colors." : !Theme.matugenAvailable ? "Folder colors require Matugen." : (root.packs.folders?.reason || "Checking folder colors…")
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
@@ -216,7 +155,7 @@ Column {
             visible: root.pickedDuxIcons && root.packs.generatorReady
 
             StyledText {
-                text: "Dux Icons styling (Dux 2.2)"
+                text: "Dux Icons style"
                 font.pixelSize: Theme.fontSizeSmall
                 font.weight: Font.Medium
                 color: Theme.surfaceText
@@ -395,38 +334,6 @@ Column {
     }
 
 
-    ToggleSetting {
-        settingKey: "syncFolderColor"
-        label: "Papirus folder accents"
-        description: root.nativeFolderRecolor ? "Turn off Dux folder colors to use the Papirus overlay." : "Match Papirus folders to the Material accent, including packs that Dux cannot recolor. Other icon packs keep their own artwork."
-        defaultValue: false
-        enabled: root.anyIconModeSupportsFolderColor && !root.nativeFolderRecolor
-        visible: !root.dux22Icons || root.anyIconModeSupportsFolderColor
-    }
-
-    Column {
-        width: parent.width
-        spacing: Theme.spacingS
-        visible: !root.dux22Icons && !root.iconThemeSupportsFolderColor
-
-        StyledText {
-            width: parent.width
-            text: root.folderColorCapabilityReason
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.surfaceVariantText
-            wrapMode: Text.WordWrap
-        }
-
-        DButton {
-            visible: root.papirusInstalled
-            text: "Use " + root.preferredPapirusTheme
-            iconName: "folder"
-            onClicked: root.selectIconTheme(root.preferredPapirusTheme, SessionData.isLightMode)
-        }
-
-    }
-
-
     SectionHeader {
         text: "Cursor"
     }
@@ -535,7 +442,7 @@ Column {
     ToggleSetting {
         settingKey: "syncCursorColor"
         label: "Sync cursor color (requires Bibata-Material-* cursors)"
-        description: "Selects the installed Bibata-Material-* cursor variant nearest to the Material You accent on every apply, matched by hue like the folder color. The variants are built once with material-bibata-cursor (28 accents, installed to ~/.icons); the plugin never builds cursors itself, it only chooses among the ones present and hands the choice to Dux's own cursor setting. A neutral accent picks a neutral variant (Grey, Slate, Cloud…). Turning this off returns the cursor to the theme you had before."
+        description: "Match the pointer to your Material accent using installed Bibata variants. Turn this off to restore the previous cursor."
         defaultValue: false
     }
 

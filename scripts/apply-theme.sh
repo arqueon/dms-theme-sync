@@ -23,10 +23,7 @@ APPLY_MATUGEN_COLORS=true
 SYNC_KDE=true
 SYNC_XSETTINGSD=true
 SYNC_TERMINAL_FONTS=false
-SYNC_FOLDER_COLOR=false
-KEEP_FOLDER_OVERLAY=""
 PORTAL_ICONS=false
-FOLDER_BASE_THEME=""
 SYNC_CURSOR_COLOR=false
 DIM_NIRI_BORDER=false
 NIRI_BORDER_MODE=""
@@ -72,7 +69,6 @@ while (( $# )); do
         --sync-kde) SYNC_KDE=${2:?}; shift 2 ;;
         --sync-xsettingsd) SYNC_XSETTINGSD=${2:?}; shift 2 ;;
         --sync-terminal-fonts) SYNC_TERMINAL_FONTS=${2:?}; shift 2 ;;
-        --sync-folder-color) SYNC_FOLDER_COLOR=${2:?}; shift 2 ;;
         --sync-cursor-color) SYNC_CURSOR_COLOR=${2:?}; shift 2 ;;
         --dim-niri-border) DIM_NIRI_BORDER=${2:?}; shift 2 ;;
         --niri-border-mode) NIRI_BORDER_MODE=${2-}; shift 2 ;;
@@ -80,8 +76,6 @@ while (( $# )); do
         --niri-border-role) NIRI_BORDER_ROLE=${2:?}; shift 2 ;;
         --niri-border-gradient-to) NIRI_BORDER_GRADIENT_TO=${2:?}; shift 2 ;;
         --portal-icons) PORTAL_ICONS=true; shift ;;
-        --keep-folder-overlay) KEEP_FOLDER_OVERLAY=${2-}; shift 2 ;;
-        --folder-base-theme) FOLDER_BASE_THEME=${2-}; shift 2 ;;
         --sync-flatpak) SYNC_FLATPAK=${2:?}; shift 2 ;;
         --sync-kvantum) SYNC_KVANTUM=${2:?}; shift 2 ;;
         --uniform-list-bg) UNIFORM_LIST_BG=${2:?}; shift 2 ;;
@@ -846,27 +840,6 @@ if [[ $BACKUP_ENABLED == true ]]; then
     fi
 fi
 
-# --- Folder accent overlay ---------------------------------------------------
-#
-# Papirus ships ~80 folder colours, and papirus-folders(1) switches between them
-# by re-pointing folder*.svg symlinks. It cannot help us here: the Arch package
-# installs the theme under /usr/share/icons, so the tool re-execs itself through
-# sudo, and a shell plugin has no way to prompt for a password.
-#
-# Instead we generate a small overlay theme under $XDG_DATA_HOME that inherits
-# the base theme and carries *only* the Places folder icons, each a symlink to
-# the base theme's coloured variant. ~4 MB instead of a ~320 MB copy, no root,
-# and pacman updates to the base theme are inherited for free because the
-# symlinks point into it. Everything else (app icons, mimetypes) resolves
-# through Inherits=.
-#
-# The colour itself is derived from the Matugen accent by HUE, not by nearest
-# RGB: in dark mode Material You hands out a pastel tint (e.g. #a1c9ff), and a
-# plain euclidean match against Papirus's saturated folders always lands on the
-# washed-out entries.
-
-OVERLAY_SUFFIX="-DankFolders"
-
 # The search path is overridable so the tests can hide system-wide themes:
 # /usr/share/icons cannot be sandboxed through $HOME, and a machine with the
 # Bibata-Material-* packs installed there would never exercise the
@@ -906,483 +879,10 @@ hue_chroma() {
     }'
 }
 
-svg_fills() { grep -oE 'fill:#[0-9a-fA-F]{6}' "$1" | sed 's/fill://' | sort -u; }
-
-# The perceived folder colour is the most chromatic fill in the SVG. Its
-# position is not stable: in folder-red.svg it is the 3rd fill, in folder-yaru
-# .svg the 2nd, and picking by index silently grabs a grey.
-#
-# $2 is an optional space-separated list of fills to ignore. Catppuccin needs it:
-# its folders draw a sheet of paper in the flavour's `text` colour, a lavender at
-# chroma ~16, while the pastel accents sit below that — rosewater is chroma 8.
-# Without excluding the paper, folder-cat-mocha-rosewater reads as lavender.
-dominant_fill() {
-    local svg=$1 exclude=${2-} best="" best_c=-1 hex c
-    while read -r hex; do
-        [[ " $exclude " == *" $hex "* ]] && continue
-        c=$(hue_chroma "$hex" | cut -d' ' -f2)
-        awk -v a="$c" -v b="$best_c" 'BEGIN{exit !(a>b)}' && { best=$hex; best_c=$c; }
-    done < <(svg_fills "$svg")
-    printf '%s' "$best"
-}
-
-# Every variant of a flavour shares the paper colour and nothing else, so find it
-# by intersecting their fills instead of hardcoding a hex per flavour.
-catppuccin_variants() {
-    local places=$1 flavor=$2 f name
-    for f in "$places"/folder-cat-"$flavor"-*.svg; do
-        [[ -e $f ]] || continue
-        name=$(basename "$f" .svg); name=${name#folder-}
-        [[ -e $places/folder-$name-documents.svg ]] || continue
-        printf '%s\n' "$name"
-    done
-}
-
-catppuccin_paper() {
-    local places=$1 flavor=$2 acc tmp name first=true
-    acc=$(mktemp); tmp=$(mktemp)
-    while read -r name; do
-        if $first; then
-            svg_fills "$places/folder-$name.svg" > "$acc"; first=false
-        else
-            comm -12 "$acc" <(svg_fills "$places/folder-$name.svg") > "$tmp"; mv "$tmp" "$acc"
-        fi
-    done < <(catppuccin_variants "$places" "$flavor")
-    $first || tr '\n' ' ' < "$acc"
-    rm -f "$acc" "$tmp"
-}
-
-# A colour is any X for which both folder-X.svg and folder-X-<variant>.svg
-# exist. Splitting folder-*.svg on dashes would shred `cat-mocha-blue`.
-#
-# Papirus carries themed palettes (cat-*, nordic, yaru, breeze, adwaita) whose
-# hues collide with the plain ones, so a pure hue match resolves ties at random
-# — #a1c9ff lands on `nordic` as readily as on `blue`. Search the plain palette
-# first and only fall back to the themed entries when nothing plain is close.
-_folder_palette_match() {
-    local places=$1 ah=$2 plain_only=$3 name hex h c d best="" bestd=999 bestc=-1
-    for f in "$places"/folder-*.svg; do
-        name=$(basename "$f" .svg); name=${name#folder-}
-        [[ -e $places/folder-$name-documents.svg ]] || continue
-        if [[ $plain_only == true ]]; then
-            [[ $name == *-* ]] && continue
-            case $name in nordic|yaru|breeze|adwaita|black|white) continue ;; esac
-        fi
-        hex=$(dominant_fill "$f"); [[ -n $hex ]] || continue
-        read -r h c <<<"$(hue_chroma "$hex")"
-        awk -v c="$c" 'BEGIN{exit !(c < 12)}' && continue
-        d=$(awk -v a="$ah" -v b="$h" 'BEGIN{d=(b-a+180)%360-180; if(d<0)d=-d; print d}')
-        # Hue decides; within 5 degrees prefer the more saturated folder, else an
-        # amber accent lands on `paleorange` rather than `yellow`.
-        if awk -v d="$d" -v bd="$bestd" -v c="$c" -v bc="$bestc" \
-            'BEGIN{exit !(d < bd-5 || (d <= bd+5 && c > bc))}'; then
-            best=$name; bestd=$d; bestc=$c
-        fi
-    done
-    [[ -n $best ]] && printf '%s %s' "$best" "$bestd"
-}
-
-# Within one flavour every accent appears once, so hue alone decides and there is
-# no chroma tie-break to make: the four flavours differ in lightness, not hue.
-_catppuccin_match() {
-    local places=$1 ah=$2 flavor=$3 paper name hex h c d best="" bestd=999
-    paper=$(catppuccin_paper "$places" "$flavor")
-    [[ -n $paper ]] || return 1
-    while read -r name; do
-        hex=$(dominant_fill "$places/folder-$name.svg" "$paper"); [[ -n $hex ]] || continue
-        read -r h c <<<"$(hue_chroma "$hex")"
-        d=$(awk -v a="$ah" -v b="$h" 'BEGIN{d=(b-a+180)%360-180; if(d<0)d=-d; print d}')
-        awk -v d="$d" -v bd="$bestd" 'BEGIN{exit !(d < bd)}' && { best=$name; bestd=$d; }
-    done < <(catppuccin_variants "$places" "$flavor")
-    [[ -n $best ]] && printf '%s' "$best"
-}
-
-# Catppuccin ships one folder set per flavour, so when the GTK theme is a
-# Catppuccin the folders can match the theme exactly instead of approximately.
-# The flavour follows the colour mode, the way Catppuccin itself pairs them;
-# frappe and macchiato are reachable only by naming the base theme directly.
-catppuccin_flavor_for_mode() {
-    [[ $MODE == light ]] && printf latte || printf mocha
-}
-
-nearest_folder_color() {
-    local places=$1 accent=$2 ah ac best d
-    if command -v python3 >/dev/null 2>&1; then
-        python3 - "$places" "$accent" "${GTK_THEME,,}" "$MODE" <<'PYEOF'
-import math, os, re, sys
-
-places, accent, gtk_theme, mode = sys.argv[1:5]
-FILL_RE = re.compile(r'fill:(#[0-9a-fA-F]{6})')
-PLAIN_EXCL = {"nordic", "yaru", "breeze", "adwaita", "black", "white"}
-
-def hue_chroma(hex_str):
-    h = hex_str.lstrip("#")
-    r, g, b = int(h[0:2], 16) / 255.0, int(h[2:4], 16) / 255.0, int(h[4:6], 16) / 255.0
-    r = r / 12.92 if r <= 0.04045 else ((r + 0.055) / 1.055) ** 2.4
-    g = g / 12.92 if g <= 0.04045 else ((g + 0.055) / 1.055) ** 2.4
-    b = b / 12.92 if b <= 0.04045 else ((b + 0.055) / 1.055) ** 2.4
-    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
-    y = (0.2126 * r + 0.7152 * g + 0.0722 * b)
-    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
-    x = x ** (1.0 / 3.0) if x > 0.008856 else 7.787 * x + 16.0 / 116.0
-    y = y ** (1.0 / 3.0) if y > 0.008856 else 7.787 * y + 16.0 / 116.0
-    z = z ** (1.0 / 3.0) if z > 0.008856 else 7.787 * z + 16.0 / 116.0
-    A, B = 500.0 * (x - y), 200.0 * (y - z)
-    hue = math.atan2(B, A) * 57.2957795
-    if hue < 0:
-        hue += 360.0
-    return round(hue, 3), round(math.hypot(A, B), 3)
-
-def svg_fills(path):
-    try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
-            return set(FILL_RE.findall(f.read()))
-    except OSError:
-        return set()
-
-def dominant_fill(path, exclude=None):
-    best, best_c = "", -1.0
-    for hex_c in sorted(svg_fills(path)):
-        if exclude and hex_c in exclude:
-            continue
-        _, c = hue_chroma(hex_c)
-        if c > best_c:
-            best, best_c = hex_c, c
-    return best
-
-def hue_dist(a, b):
-    d = (b - a + 180.0) % 360.0 - 180.0
-    return abs(d)
-
-ah, ac = hue_chroma(accent)
-if ac < 12:
-    sys.stdout.write("grey")
-    sys.exit(0)
-
-try:
-    entries = sorted(os.listdir(places))
-except OSError:
-    sys.exit(0)
-entry_set = set(entries)
-
-candidates = []
-for fn in entries:
-    if fn.startswith("folder-") and fn.endswith(".svg"):
-        name = fn[7:-4]
-        if f"folder-{name}-documents.svg" in entry_set:
-            candidates.append((name, os.path.join(places, fn)))
-
-if gtk_theme.startswith("catppuccin"):
-    flavor = "latte" if mode == "light" else "mocha"
-    prefix = f"cat-{flavor}-"
-    cat_cands = [(n, p) for n, p in candidates if n.startswith(prefix)]
-    if cat_cands:
-        paper = None
-        for _, p in cat_cands:
-            fills = svg_fills(p)
-            paper = fills if paper is None else (paper & fills)
-        if paper:
-            best, bestd = "", 999.0
-            for n, p in cat_cands:
-                hx = dominant_fill(p, paper)
-                if not hx:
-                    continue
-                h, _ = hue_chroma(hx)
-                d = hue_dist(ah, h)
-                if d < bestd:
-                    best, bestd = n, d
-            if best:
-                sys.stdout.write(best)
-                sys.exit(0)
-
-def match_palette(plain_only):
-    best, bestd, bestc = "", 999.0, -1.0
-    for name, path in candidates:
-        if plain_only and ("-" in name or name in PLAIN_EXCL):
-            continue
-        hx = dominant_fill(path)
-        if not hx:
-            continue
-        h, c = hue_chroma(hx)
-        if c < 12:
-            continue
-        d = hue_dist(ah, h)
-        if d < bestd - 5.0 or (d <= bestd + 5.0 and c > bestc):
-            best, bestd, bestc = name, d, c
-    return best, bestd
-
-best, d = match_palette(True)
-if best and d <= 30.0:
-    sys.stdout.write(best)
-    sys.exit(0)
-best, _ = match_palette(False)
-if best:
-    sys.stdout.write(best)
-PYEOF
-        return 0
-    fi
-    read -r ah ac <<<"$(hue_chroma "$accent")"
-    awk -v c="$ac" 'BEGIN{exit !(c < 12)}' && { printf 'grey'; return 0; }
-    if [[ ${GTK_THEME,,} == catppuccin* ]]; then
-        best=$(_catppuccin_match "$places" "$ah" "$(catppuccin_flavor_for_mode)" || true)
-        [[ -n $best ]] && { printf '%s' "$best"; return 0; }
-    fi
-    read -r best d <<<"$(_folder_palette_match "$places" "$ah" true)"
-    if [[ -n $best ]] && awk -v d="$d" 'BEGIN{exit !(d <= 30)}'; then
-        printf '%s' "$best"; return 0
-    fi
-    read -r best d <<<"$(_folder_palette_match "$places" "$ah" false)"
-    [[ -n $best ]] && printf '%s' "$best"
-}
-
-FOLDER_OVERLAY_CHANGED=false
-build_folder_overlay() {
-    local base=$1 color=$2 out=$3 places size target name src build previous
-    local desired_signature old_signature="" theme_name=${3##*/}
-    desired_signature="$(basename "$base"):$color"
-    if [[ -f $out/index.theme ]]; then
-        old_signature=$(sed -n 's/^X-DmsThemeSync-Signature=//p' "$out/index.theme" | head -n1)
-    fi
-    FOLDER_OVERLAY_CHANGED=false
-    [[ $old_signature == "$desired_signature" ]] || FOLDER_OVERLAY_CHANGED=true
-    if ! $FOLDER_OVERLAY_CHANGED && [[ -d $out ]] && \
-        ! find "$out" -xtype l -print -quit 2>/dev/null | grep -q .; then
-        return 0
-    fi
-    mkdir -p "$(dirname "$out")"
-    build=$(mktemp -d "$(dirname "$out")/.${theme_name}.tmp.XXXXXX") || return 1
-    local -a dirs=()
-    if command -v python3 >/dev/null 2>&1; then
-        if ! python3 - "$base" "$color" "$build" "$theme_name" "$desired_signature" <<'PYEOF'
-import os, sys
-
-base, color, build, theme_name, desired_signature = sys.argv[1:6]
-dirs = []
-try:
-    size_entries = sorted(os.listdir(base))
-except OSError:
-    sys.exit(1)
-
-for size in size_entries:
-    places = os.path.join(base, size, "places")
-    if not os.path.isdir(places):
-        continue
-    out_places = os.path.join(build, size, "places")
-    made = False
-    try:
-        files = sorted(os.listdir(places))
-    except OSError:
-        continue
-    created = set()
-    for fn in files:
-        if not fn.endswith(".svg"):
-            continue
-        stem = fn[:-4]
-        target = None
-        for prefix in ("folder", "user"):
-            exact = f"{prefix}-{color}"
-            dash = f"{prefix}-{color}-"
-            if stem == exact:
-                target = prefix
-                break
-            if stem.startswith(dash):
-                target = f"{prefix}-{stem[len(dash):]}"
-                break
-        if target is None:
-            continue
-        src = os.path.join(places, fn)
-        if not os.path.exists(src):
-            continue
-        if not made:
-            os.makedirs(out_places, exist_ok=True)
-            made = True
-        dest = os.path.join(out_places, target + ".svg")
-        if os.path.lexists(dest):
-            os.unlink(dest)
-        os.symlink(src, dest)
-        created.add(target + ".svg")
-
-    if made:
-        for fn in files:
-            src = os.path.join(places, fn)
-            if not os.path.islink(src):
-                continue
-            try:
-                link_target = os.readlink(src)
-            except OSError:
-                continue
-            if "/" in link_target:
-                continue
-            if not (link_target.startswith("folder") or link_target.startswith("user")):
-                continue
-            if link_target not in created:
-                continue
-            dest = os.path.join(out_places, fn)
-            if os.path.lexists(dest):
-                os.unlink(dest)
-            os.symlink(link_target, dest)
-        dirs.append(f"{size}/places")
-
-if not dirs:
-    sys.exit(1)
-
-lines = [
-    "[Icon Theme]",
-    f"Name={theme_name}",
-    "Comment=Folder accent overlay generated by dms-theme-sync",
-    f"X-DmsThemeSync-Signature={desired_signature}",
-    f"Inherits={os.path.basename(base)},hicolor",
-    f"Directories={','.join(dirs)}",
-    "",
-]
-for d in dirs:
-    sz = d.split("/", 1)[0]
-    scale = "1"
-    if "@" in sz and sz.endswith("x"):
-        sz_part, scale_part = sz.rsplit("@", 1)
-        scale = scale_part[:-1]
-        sz = sz_part
-    px = sz.split("x", 1)[0]
-    lines.extend([f"[{d}]", f"Size={px}", f"Scale={scale}", "Context=Places", "Type=Fixed", ""])
-
-with open(os.path.join(build, "index.theme"), "w", encoding="utf-8") as f:
-    f.write("\n".join(lines) + "\n")
-PYEOF
-        then
-            rm -rf "$build"
-            return 1
-        fi
-    else
-        while IFS= read -r places; do
-            size=$(basename "$(dirname "$places")")
-            local made=false
-            for prefix in folder user; do
-                for src in "$places/$prefix-$color"{-*,}.svg; do
-                    [[ -e $src ]] || continue
-                    name=$(basename "$src" .svg)
-                    if [[ $name == "$prefix-$color" ]]; then target=$prefix
-                    else target=${name/$prefix-$color-/$prefix-}; fi
-                    mkdir -p "$build/$size/places"
-                    ln -sfn "$src" "$build/$size/places/$target.svg"
-                    made=true
-                done
-            done
-            if $made; then
-                local alias_src alias_name alias_target
-                while IFS= read -r alias_src; do
-                    alias_name=$(basename "$alias_src")
-                    alias_target=$(readlink "$alias_src")
-                    [[ $alias_target == */* ]] && continue
-                    [[ -e $build/$size/places/$alias_target ]] || continue
-                    ln -sfn "$alias_target" "$build/$size/places/$alias_name"
-                done < <(find "$places/" -maxdepth 1 -type l \
-                            \( -lname 'folder*' -o -lname 'user*' \) 2>/dev/null)
-            fi
-            $made && dirs+=("$size/places")
-        done < <(find -L "$base" -mindepth 2 -maxdepth 2 -type d -name places | sort)
-        (( ${#dirs[@]} )) || { rm -rf "$build"; return 1; }
-
-        {
-            printf '[Icon Theme]\nName=%s\n' "$theme_name"
-            printf 'Comment=Folder accent overlay generated by dms-theme-sync\n'
-            printf 'X-DmsThemeSync-Signature=%s\n' "$desired_signature"
-            printf 'Inherits=%s,hicolor\n' "$(basename "$base")"
-            printf 'Directories=%s\n\n' "$(IFS=,; printf '%s' "${dirs[*]}")"
-            local d sz scale
-            for d in "${dirs[@]}"; do
-                sz=${d%%/*}; scale=1
-                case "$sz" in *@*x) scale=${sz##*@}; scale=${scale%x}; sz=${sz%@*};; esac
-                printf '[%s]\nSize=%s\nScale=%s\nContext=Places\nType=Fixed\n\n' "$d" "${sz%%x*}" "$scale"
-            done
-        } > "$build/index.theme"
-    fi
-
-    # mktemp -d creates 0700 directories; grant 0755 so Flatpaks and sandboxed
-    # icon consumers under the session can traverse the overlay cleanly.
-    chmod 755 "$build"
-
-    # Do not expose a half-built active theme. KDE can re-read icon metadata at
-    # any moment, especially when the QML side broadcasts iconChanged. Modern
-    # coreutils can exchange two directories with one renameat2 operation; the
-    # fallback keeps the previous tree available for rollback on older systems.
-    if [[ -e $out ]]; then
-        if mv --help 2>&1 | grep -q -- '--exchange'; then
-            if ! mv --exchange --no-copy -T -- "$build" "$out"; then
-                rm -rf "$build"
-                return 1
-            fi
-            rm -rf "$build" # after the exchange, this is the previous tree
-        else
-            previous="${out}.previous.$$"
-            if ! mv -- "$out" "$previous"; then
-                rm -rf "$build"
-                return 1
-            fi
-            if mv -- "$build" "$out"; then
-                rm -rf "$previous"
-            else
-                mv -- "$previous" "$out" || true
-                rm -rf "$build"
-                return 1
-            fi
-        fi
-    elif ! mv -- "$build" "$out"; then
-        rm -rf "$build"
-        return 1
-    fi
-    if [[ $NO_RUNTIME != true ]] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
-        gtk-update-icon-cache -q -f -t "$out" 2>/dev/null || true
-    fi
-}
-
-icons_home="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
-# Dux owns the icon theme. Once the overlay is applied, SettingsData.iconTheme
-# *is* the overlay, so the base to derive from must be remembered by the plugin
-# and passed in; deriving it by stripping the suffix would break the moment the
-# user renames anything.
-folder_base=${FOLDER_BASE_THEME:-$ICON_THEME}
-[[ $folder_base == *"$OVERLAY_SUFFIX" ]] && folder_base=${folder_base%"$OVERLAY_SUFFIX"}
-overlay_dir="$icons_home/${folder_base}${OVERLAY_SUFFIX}"
-
-# The overlay's name must stay ${folder_base}${OVERLAY_SUFFIX}: the QML side
-# recomputes that exact name to hand to Dux, and renaming per mode would strand
-# the icon-theme setting on every light/dark flip. The *content* is a different
-# matter — a light base's monochrome action icons (#444444 in Papirus) vanish
-# against a dark palette — so the symlinks and Inherits= derive from the mode's
-# variant of the base whenever one is installed.
-folder_source=$folder_base
-if [[ $MODE == dark ]]; then
-    for candidate in "${folder_base%-Light}-Dark" "${folder_base%-light}-dark"; do
-        [[ $candidate != "$folder_base" ]] || continue
-        icon_theme_dir "$candidate" >/dev/null && { folder_source=$candidate; break; }
-    done
-else
-    for candidate in "${folder_base%-Dark}" "${folder_base%-dark}"; do
-        [[ $candidate != "$folder_base" ]] || continue
-        icon_theme_dir "$candidate" >/dev/null && { folder_source=$candidate; break; }
-    done
-fi
-
-# Sweep overlays left behind by a previous base theme. Without this, switching
-# Papirus-Dark -> Tela strands `Papirus-Dark-DankFolders` in the theme picker.
-# Also collect the staging and rollback directories the atomic overlay swap
-# leaves behind if the process dies between mkdir and the final rename.
-if ! $DRY_RUN; then
-    for stale in "$icons_home"/*"$OVERLAY_SUFFIX"; do
-        # A different pack may still be the inactive mode's canonical choice.
-        [[ ${stale##*/} == "$KEEP_FOLDER_OVERLAY" ]] && continue
-        [[ -d $stale && $stale != "$overlay_dir" ]] && rm -rf "$stale"
-    done
-    for stale in "$icons_home"/.*"$OVERLAY_SUFFIX".tmp.* \
-                 "$icons_home"/*"$OVERLAY_SUFFIX".previous.*; do
-        [[ -d $stale ]] && rm -rf "$stale"
-    done
-fi
-
 # Dux updates Theme.* in QML before its asynchronous matugen export finishes
 # writing dank-colors.css, DankMatugen*.colors, and niri/dms/colors.kdl on disk.
 # Wait briefly when the live primary colour from --kvantum-colors has not landed
-# in those files yet, so folder/cursor accents, DankUniform.colors, qt6ct.conf,
+# in those files yet, so cursor accents, DankUniform.colors, qt6ct.conf,
 # kdeglobals, and the Niri border override all consume the fresh palette in one pass.
 wait_for_dms_matugen_export() {
     [[ $DRY_RUN == true || $NO_RUNTIME == true || $APPLY_MATUGEN_COLORS != true ]] && return 0
@@ -1446,100 +946,11 @@ if [[ $ICON_THEME == dux-icons || $ICON_THEME =~ -dms-[0-9a-f]{8}$ ]]; then
     fi
 fi
 
-QT_ICON_THEME=$ICON_THEME
-FOLDER_OVERLAY_SIG=""
-if [[ $SYNC_FOLDER_COLOR == true && -n $folder_base ]]; then
-    base_dir=$(icon_theme_dir "$folder_source" || true)
-    places_dir="$base_dir/64x64/places"
-    accent=$(resolve_matugen_accent)
-
-    if [[ -z $base_dir || ! -d $places_dir ]]; then
-        log "folder-color: '$folder_source' has no Places icons; skipping"
-    elif [[ -z $accent ]]; then
-        log "folder-color: no Matugen accent found; skipping"
-    else
-        color=$(nearest_folder_color "$places_dir" "$accent" || true)
-        if [[ -z $color ]]; then
-            log "folder-color: no folder colour matches accent $accent; skipping"
-        elif $DRY_RUN; then
-            log "DRY-RUN: build overlay $overlay_dir (accent $accent -> $color)"
-        elif build_folder_overlay "$base_dir" "$color" "$overlay_dir"; then
-            if [[ $folder_source != "$folder_base" ]]; then
-                log "folder-color: deriving from $folder_source ($MODE-mode variant of $folder_base)"
-            fi
-            FOLDER_OVERLAY_SIG="${folder_source}:${color}"
-            # Maintain a hidden colour-tagged alias symlink in ~/.local/share/icons
-            # (.Papirus-Dark-DankFolders-<color> -> Papirus-Dark-DankFolders) for
-            # qt5ct/qt6ct. Krusader's custom IconEngine caches rendered folder
-            # pixmaps in a static QCache keyed without palette/colour and only
-            # clears that cache when QIcon::themeName() changes to a new string;
-            # Qt's own QIconLoader does the same. Because the alias starts with a
-            # dot, icon theme pickers (and Dux's drift check) ignore it while Qt
-            # resolves icons through the symlink and busts its cache on every
-            # accent change.
-            qt_icon_alias=".${overlay_dir##*/}-${color}"
-            ln -sfn "${overlay_dir##*/}" "$icons_home/$qt_icon_alias"
-            # Keep previous colour-tagged aliases pointed at the newly swapped
-            # overlay while qt5ct/qt6ct's 3-second ThemeChange timer is pending.
-            # Deleting them immediately breaks KIconLoader.iconChanged for
-            # processes still holding the previous QIcon::themeName() (logging
-            # "Icon theme ... not found" and leaving Qt6 apps like Dux Files
-            # painting stale cached folders when iconThemeRevision advances).
-            # reload-application-theme.sh sweeps stale aliases after the window.
-            for stale_alias in "$icons_home/."*"$OVERLAY_SUFFIX"-*; do
-                [[ -L $stale_alias && ${stale_alias##*/} != "$qt_icon_alias" ]] || continue
-                ln -sfn "${overlay_dir##*/}" "$stale_alias"
-            done
-            if [[ $ICON_THEME == "${overlay_dir##*/}" || $ICON_THEME == "$folder_base" ]]; then
-                QT_ICON_THEME=$qt_icon_alias
-            fi
-            # The overlay is a derived asset, not a decision. We build it and
-            # name it; Dux decides whether it becomes the icon theme, so its own
-            # drift check (checkIconThemeDrift) never sees a stranger in
-            # gsettings and never falls back to "System Default".
-            log "folder-color: accent $accent -> $color (overlay ${overlay_dir##*/})"
-            if $FOLDER_OVERLAY_CHANGED; then
-                # The overlay keeps one stable theme name across light/dark
-                # modes. KDE applications therefore cannot infer that its
-                # Inherits= chain changed and keep their old KIconLoader
-                # pixmaps until restart. The QML side turns this marker into
-                # KDE's process-wide iconChanged notification after Dux has
-                # reconciled the authoritative theme setting.
-                log "ICON_THEME_RELOAD_REQUIRED:${overlay_dir##*/}"
-            fi
-        else
-            log "folder-color: overlay build failed; keeping $folder_base"
-        fi
-    fi
-elif [[ $SYNC_FOLDER_COLOR != true ]] && ! $DRY_RUN; then
-    for stale_alias in "$icons_home/."*"$OVERLAY_SUFFIX"-*; do
-        [[ -L $stale_alias ]] && rm -f "$stale_alias"
-    done
-    if [[ -d $overlay_dir && ${overlay_dir##*/} != "$KEEP_FOLDER_OVERLAY" ]]; then
-        rm -rf "$overlay_dir"   # toggle turned off: leave no orphan theme behind
-        log "ICON_THEME_RELOAD_REQUIRED:${overlay_dir##*/}"
-    fi
-fi
-
-# Dux 2.1 records the pre-Dux GSettings icon theme in
-# ~/.config/gtk-3.0/icon-theme.dms-backup and restores it when the user picks
-# "System Default". If that backup captured a transient *-DankFolders overlay,
-# strip the suffix so restoring "System Default" after disabling folder accent
-# sync always lands on the real base theme rather than a deleted directory.
-dms_icon_backup="$XDG_CONFIG_HOME/gtk-3.0/icon-theme.dms-backup"
-if [[ -f $dms_icon_backup ]] && ! $DRY_RUN; then
-    backup_icon_val=$(tr -d '\r\n' < "$dms_icon_backup" 2>/dev/null || true)
-    if [[ $backup_icon_val == *"$OVERLAY_SUFFIX" ]]; then
-        printf '%s' "${backup_icon_val%"$OVERLAY_SUFFIX"}" > "$dms_icon_backup"
-        log "folder-color: stripped $OVERLAY_SUFFIX from $dms_icon_backup"
-    fi
-fi
-
 # --- Cursor accent variant ----------------------------------------------------
 #
 # material-bibata-cursor (github.com/SakibShahariar/material-bibata-cursor)
 # builds Bibata cursor packs named Bibata-Material-<Name>, each recoloured
-# around one Material accent. Like the folder overlay, the helper only
+# around one Material accent. The helper only
 # *chooses*: it maps the Matugen accent onto the nearest installed variant by
 # CIE hue and reports the choice. Dux owns the cursor setting — the QML side
 # turns the report into SettingsData.setCursorTheme(), and the resulting apply
@@ -1606,8 +1017,7 @@ nearest_material_cursor() {
         read -r h c <<<"$(hue_chroma "$hex")"
         awk -v c="$c" 'BEGIN{exit !(c < 12)}' && continue
         d=$(awk -v a="$ah" -v b="$h" 'BEGIN{d=(b-a+180)%360-180; if(d<0)d=-d; print d}')
-        # Hue decides; on a near-tie prefer the more chromatic variant, the same
-        # trade the folder overlay makes for amber accents.
+        # On a near-tie in hue, prefer the more chromatic variant.
         if awk -v d="$d" -v bd="$bestd" -v c="$c" -v bc="$bestc" \
             'BEGIN{exit !(d < bd-5 || (d <= bd+5 && c > bc))}'; then
             best=$name; bestd=$d; bestc=$c
@@ -1688,7 +1098,7 @@ update_ini() {
         return
     fi
     # Stage outside $dir first so no-op passes (e.g., cursor reconciliation
-    # after folder/palette sync) never churn inotify directory watches such as
+    # after palette sync) never churn inotify directory watches such as
     # qt5ct/qt6ct's 3-second QFileSystemWatcher debounce timer.
     stage="${TMPDIR:-/tmp}/dms-ini.$$.$RANDOM"
     awk -v section="$section" -v key="$key" -v value="$value" '
@@ -1965,10 +1375,8 @@ set_gsetting_string org.gnome.desktop.interface color-scheme "$([[ $MODE == dark
 # scheme keeps [Colors:View] BackgroundAlternate distinct from BackgroundNormal
 # by design, so two moves cover its consumers:
 #
-# 1. A plugin-owned scheme derived from it with the View alternate equalised —
-#    same pattern as the -DankFolders overlay: a derived asset, refreshed on
-#    every apply, swept when the toggle goes off. kdeglobals and qt6ct point
-#    at this one.
+# 1. A plugin-owned scheme with the View alternate equalised. kdeglobals
+#    and qt6ct point at this file until the toggle is switched off.
 # 2. The DankMatugen*.colors files themselves get the same equalisation.
 #    KColorSchemeManager pins a scheme PER APP (Settings > Color Scheme writes
 #    e.g. ColorScheme=DankMatugen into dolphinrc), and a pinned app reads
@@ -2131,11 +1539,7 @@ LIVE_SCHEME_DIR="$XDG_DATA_HOME/color-schemes/.dms-live"
 QT_SCHEME_TARGET="$SCHEME_SOURCE"
 if [[ $APPLY_MATUGEN_COLORS == true && $DEFER_QT_COLORS != true && -f $SCHEME_SOURCE ]]; then
     scheme_stem=$(basename "$SCHEME_SOURCE" .colors)
-    if [[ -n $FOLDER_OVERLAY_SIG ]]; then
-        scheme_hash=$({ cat "$SCHEME_SOURCE"; printf '\n%s\n' "$FOLDER_OVERLAY_SIG"; } | sha256sum | awk '{print substr($1, 1, 8)}')
-    else
-        scheme_hash=$(sha256sum "$SCHEME_SOURCE" | awk '{print substr($1, 1, 8)}')
-    fi
+    scheme_hash=$(sha256sum "$SCHEME_SOURCE" | awk '{print substr($1, 1, 8)}')
     QT_SCHEME_TARGET="$LIVE_SCHEME_DIR/${scheme_stem}-${scheme_hash}.colors"
     if $DRY_RUN; then
         log "DRY-RUN: stage live Qt colour scheme ${QT_SCHEME_TARGET##*/}"
@@ -2168,7 +1572,7 @@ for qt_version in 5 6; do
         fi
     fi
     [[ $QT_STYLE != preserve ]] && update_ini "$qt_file" Appearance style "$QT_STYLE"
-    [[ -n $ICON_THEME ]] && update_ini "$qt_file" Appearance icon_theme "${QT_ICON_THEME:-$ICON_THEME}"
+    [[ -n $ICON_THEME ]] && update_ini "$qt_file" Appearance icon_theme "$ICON_THEME"
     update_ini "$qt_file" Fonts general "\"$FONT,$FONT_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0\""
     update_ini "$qt_file" Fonts fixed "\"$MONO_FONT,$MONO_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0\""
     if [[ $APPLY_MATUGEN_COLORS == true && -f $SCHEME_SOURCE ]]; then
@@ -2230,7 +1634,7 @@ sync_qtengine_config() {
          QTENGINE_MONO_SIZE="$MONO_SIZE" \
          QTENGINE_WEIGHT="$QTENGINE_FONT_WEIGHT" \
          QTENGINE_STYLE="$QT_STYLE" \
-         QTENGINE_ICON_THEME="${QT_ICON_THEME:-$ICON_THEME}" \
+         QTENGINE_ICON_THEME="$ICON_THEME" \
          QTENGINE_DESIRED_SCHEME="$desired_scheme" \
          QTENGINE_HANDBACK_SCHEME="$handback_scheme" \
          QTENGINE_UNIFORM_SCHEME="$UNIFORM_SCHEME" \
