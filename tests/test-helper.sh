@@ -285,7 +285,7 @@ grep -Fqx 'theme=Before' "$XDG_CONFIG_HOME/Kvantum/kvantum.kvconfig"
     exit 1
 }
 # list prints "id<TAB>name"; the name column is empty when unnamed.
-"$ROOT/scripts/theme-snapshot.sh" list | cut -f1 | grep -Fqx "$snapshot"
+"$ROOT/scripts/theme-snapshot.sh" list | cut -f1 | grep -Fx "$snapshot" >/dev/null
 
 # --- Named snapshots are pinned: retention neither counts nor deletes them ----
 snap_named=$("$ROOT/scripts/theme-snapshot.sh" backup --retention 2 --no-runtime --name "keep me" )
@@ -294,7 +294,7 @@ for _ in 1 2 3; do
     sleep 1.1
     "$ROOT/scripts/theme-snapshot.sh" backup --retention 2 --no-runtime >/dev/null
 done
-"$ROOT/scripts/theme-snapshot.sh" list | grep -Fq "$snap_named	keep me" \
+"$ROOT/scripts/theme-snapshot.sh" list | grep -F "$snap_named	keep me" >/dev/null \
     || { printf 'Named snapshot was rotated away by retention\n' >&2; exit 1; }
 [[ $("$ROOT/scripts/theme-snapshot.sh" list | awk -F'\t' '$2==""' | wc -l) -eq 2 ]] \
     || { printf 'Unnamed snapshots did not rotate to the retention limit\n' >&2; exit 1; }
@@ -304,17 +304,17 @@ oldest_unnamed=$("$ROOT/scripts/theme-snapshot.sh" list | awk -F'\t' '$2==""' | 
 "$ROOT/scripts/theme-snapshot.sh" name --snapshot "$oldest_unnamed" --name "pinned later" >/dev/null
 sleep 1.1
 "$ROOT/scripts/theme-snapshot.sh" backup --retention 1 --no-runtime >/dev/null
-"$ROOT/scripts/theme-snapshot.sh" list | cut -f1 | grep -Fqx "$oldest_unnamed" \
+"$ROOT/scripts/theme-snapshot.sh" list | cut -f1 | grep -Fx "$oldest_unnamed" >/dev/null \
     || { printf 'Snapshot pinned after creation was still rotated away\n' >&2; exit 1; }
 "$ROOT/scripts/theme-snapshot.sh" name --snapshot "$oldest_unnamed" --name "" >/dev/null
 sleep 1.1
 "$ROOT/scripts/theme-snapshot.sh" backup --retention 1 --no-runtime >/dev/null
-"$ROOT/scripts/theme-snapshot.sh" list | cut -f1 | grep -Fqx "$oldest_unnamed" \
+"$ROOT/scripts/theme-snapshot.sh" list | cut -f1 | grep -Fx "$oldest_unnamed" >/dev/null \
     && { printf 'Unpinned snapshot survived the rotation\n' >&2; exit 1; }
 
 # A stray directory in the backup root must neither be listed nor eat slots.
 mkdir -p "$HOME/.local/state/dms/plugins/dmsThemeSync/backups/stray-dir"
-"$ROOT/scripts/theme-snapshot.sh" list | cut -f1 | grep -q '^stray-dir$' \
+"$ROOT/scripts/theme-snapshot.sh" list | cut -f1 | grep '^stray-dir$' >/dev/null \
     && { printf 'Non-snapshot directory listed as a snapshot\n' >&2; exit 1; }
 
 # --- Niri: top-level include in config.kdl, migration from environment.kdl ---
@@ -423,7 +423,7 @@ dim_out=$("$ROOT/scripts/apply-theme.sh" \
     --backup-enabled false --backup-retention 10 \
     --sync-kde true --sync-xsettingsd true --no-runtime \
     --compositor niri --dim-niri-border true 2>&1)
-printf '%s\n' "$dim_out" | grep -q 'niri-border: no primary active-color' \
+printf '%s\n' "$dim_out" | grep 'niri-border: no primary active-color' >/dev/null \
     || { printf 'Missing palette not reported:\n%s\n' "$dim_out" >&2; exit 1; }
 grep -q 'active-color' "$NIRI_DIR/dms-theme-sync.kdl" \
     && { printf 'Border override written from a missing palette\n' >&2; exit 1; }
@@ -900,7 +900,7 @@ KV_DIR="$XDG_CONFIG_HOME/Kvantum/DankMatugen"
 run_kvantum --qt-style Fusion --sync-kvantum true --kvantum-colors "$KV_COLORS" >/dev/null
 [[ ! -d $KV_DIR ]] || { printf 'Kvantum theme rendered for a non-kvantum style\n' >&2; exit 1; }
 
-if find /usr/lib /usr/lib64 -name 'libkvantum*.so' -print -quit 2>/dev/null | grep -q .; then
+if find /usr/lib /usr/lib64 -name 'libkvantum*.so' -print -quit 2>/dev/null | grep . >/dev/null; then
     out=$(run_kvantum --qt-style kvantum --sync-kvantum true --kvantum-colors "$KV_COLORS")
     [[ -f $KV_DIR/DankMatugen.kvconfig && -f $KV_DIR/DankMatugen.svg ]] \
         || { printf 'Kvantum theme files not rendered\n' >&2; exit 1; }
@@ -951,7 +951,7 @@ assert_line "$XDG_CONFIG_HOME/kdeglobals" 'ColorScheme=DankMatugen'
 run_uniform --sync-kde true --qt-style Fusion --uniform-list-bg true >/dev/null
 [[ -f $SCHEMES/DankUniform.colors ]] \
     || { printf 'Derived uniform scheme not written\n' >&2; exit 1; }
-grep -A2 '\[Colors:View\]' "$SCHEMES/DankUniform.colors" | grep -Fqx 'BackgroundAlternate=1,2,3' \
+grep -A2 '\[Colors:View\]' "$SCHEMES/DankUniform.colors" | grep -Fx 'BackgroundAlternate=1,2,3' >/dev/null \
     || { printf 'Derived scheme did not equalise the View alternate\n' >&2; exit 1; }
 grep -Fqx 'ColorScheme=DankUniform' "$SCHEMES/DankUniform.colors" \
     || { printf 'Derived scheme kept the original ColorScheme name\n' >&2; exit 1; }
@@ -967,13 +967,13 @@ assert_line "$XDG_CONFIG_HOME/kdeglobals" "BackgroundNormal=5,6,7"
 # Dux's own scheme files are equalised too: KColorSchemeManager pins a scheme
 # per app (dolphinrc ColorScheme=DankMatugen) and pinned apps read these files
 # directly — every new view (tab, split pane) captures the alternate from them.
-grep -A2 '\[Colors:View\]' "$SCHEMES/DankMatugen.colors" | grep -Fqx 'BackgroundAlternate=1,2,3' \
+grep -A2 '\[Colors:View\]' "$SCHEMES/DankMatugen.colors" | grep -Fx 'BackgroundAlternate=1,2,3' >/dev/null \
     || { printf 'Dux scheme file kept its striped View alternate\n' >&2; exit 1; }
 # a regeneration behind our back (any DankMatugen* variant) is re-patched
 printf '[General]\nColorScheme=DankMatugenDark\nName=Dank Dark\n\n[Colors:View]\nBackgroundAlternate=40,50,60\nBackgroundNormal=4,5,6\n' \
     > "$SCHEMES/DankMatugenDark.colors"
 run_uniform --sync-kde true --qt-style Fusion --uniform-list-bg true >/dev/null
-grep -A2 '\[Colors:View\]' "$SCHEMES/DankMatugenDark.colors" | grep -Fqx 'BackgroundAlternate=4,5,6' \
+grep -A2 '\[Colors:View\]' "$SCHEMES/DankMatugenDark.colors" | grep -Fx 'BackgroundAlternate=4,5,6' >/dev/null \
     || { printf 'Regenerated Dux scheme variant was not re-equalised\n' >&2; exit 1; }
 rm -f "$SCHEMES/DankMatugenDark.colors"
 
@@ -984,7 +984,7 @@ count=$(grep -c '^\[Colors:View\]' "$XDG_CONFIG_HOME/kdeglobals")
 # the DankMatugen render gets a transparent alternate in the output, not in the
 # template: the template ships transparent_dolphin_view=true, under which an
 # alternate equal to base still stripes against the window colour.
-if find /usr/lib /usr/lib64 -name 'libkvantum*.so' -print -quit 2>/dev/null | grep -q .; then
+if find /usr/lib /usr/lib64 -name 'libkvantum*.so' -print -quit 2>/dev/null | grep . >/dev/null; then
     run_uniform --sync-kde false --qt-style kvantum --sync-kvantum true \
         --kvantum-colors "$KV_COLORS" --uniform-list-bg true >/dev/null
     kv_alt=$(sed -n 's/^alt\.base\.color=//p' "$XDG_CONFIG_HOME/Kvantum/DankMatugen/DankMatugen.kvconfig" | head -1)

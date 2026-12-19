@@ -3,7 +3,7 @@
 
 Matugen (run by Dux) writes ~/.cache/trilium-matugen/colors.css on every
 wallpaper or mode change and calls `trilium-matugen-sync hook`. This script adds
-Dux typography (~/.cache/DankMaterialShell/dms-typography.json) and uploads the
+Dux typography (~/.cache/dms/dms-typography.json) and uploads the
 result through ETAPI to this machine's theme note (#appTheme=dux-matugen-<host>,
 #appThemeBase=next), plus a small frontend startup script that reloads the
 theme in open windows when the note changes.
@@ -47,7 +47,10 @@ OUT = CACHE / "theme.css"
 STATE = HOME / ".local/state/trilium-matugen/state.json"
 LOCK = CACHE / ".lock"
 LOG = CACHE / "push.log"
-TYPO = HOME / ".cache/DankMaterialShell/dms-typography.json"
+DMS_CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache")
+TYPO = DMS_CACHE / "dms/dms-typography.json"
+if not TYPO.is_file():
+    TYPO = DMS_CACHE / "DankMaterialShell/dms-typography.json"
 TOKEN_FILE = HOME / ".config/trilium-matugen/token"
 SERVERS = [u.strip() for u in os.environ.get("TRILIUM_MATUGEN_SERVERS", "http://127.0.0.1:37840").split(",") if u.strip()]
 DEBOUNCE_S = 4

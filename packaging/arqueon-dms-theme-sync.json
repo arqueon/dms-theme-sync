@@ -7,7 +7,7 @@
   "category": "appearance",
   "repo": "https://github.com/arqueon/dms-theme-sync",
   "author": "arqueon",
-  "description": "Auto-sync starts on first load: edits Dux settings and writes GTK, Qt, KDE, Kvantum, Flatpak, Fontconfig, systemd user env, environment.d, and niri/Hyprland/labwc configs, with OKLab surfaces, Niri borders, icons, cursors, backups.",
+  "description": "Sync Dux Desktop colors, Dux Icons, fonts and cursors with GTK, Qt and KDE. Optional Flatpak, XSettings and terminal support. Automatic sync starts on first load and can update application and session files. Includes snapshots and diagnostics.",
   "dependencies": ["bash", "dbus-send"],
   "compositors": ["any"],
   "distro": ["any"],

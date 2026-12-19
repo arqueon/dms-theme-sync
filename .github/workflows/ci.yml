@@ -19,7 +19,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
       - name: Check shell syntax
-        run: bash -n scripts/*.sh tests/*.sh
+        run: for file in scripts/*.sh tests/*.sh; do bash -n "$file"; done
 
       - name: Run ShellCheck
         run: shellcheck -S warning scripts/*.sh tests/*.sh
@@ -35,3 +35,6 @@ jobs:
 
       - name: Test Xresources backup retention
         run: tests/test-xresources-backups.sh
+
+      - name: Test Dux Icons with native and standalone themes
+        run: tests/test-dux22-icons.sh

@@ -1,5 +1,7 @@
 # Companion assets
 
+For a packaged collection, see [desktop-assets](https://github.com/arqueon/desktop-assets/tree/d410a9aed68eaacfd68c841735f9f6ef637d342c/matugen). It includes these integrations, the native Dux 2.2 templates, [Zed setup](https://github.com/arqueon/desktop-assets/tree/d410a9aed68eaacfd68c841735f9f6ef637d342c/matugen/zed) and the Orca themes. Dux already has a Zed switch. Enable it once to avoid writing the same output twice.
+
 Matugen templates and helpers that bring the Dux palette to applications
 outside GTK, Qt and KDE. `dms-theme-sync` does not install them: each folder
 explains how to register its template in `~/.config/matugen/config.toml`, and
