@@ -103,8 +103,31 @@ grep -Fq 'readonly property bool dux22TiledAppIcons:' "${settings_ui[@]}"
 grep -Fq 'visible: typeof SettingsData.iconTileColor !== "undefined" && root.dux22TiledAppIcons' "${settings_ui[@]}"
 grep -Fq 'SettingsData.iconColorSource' "${settings_ui[@]}"
 grep -Fq 'SettingsData.iconTileStyle' "${settings_ui[@]}"
-grep -Fq 'SettingsData.iconTileTone' "${settings_ui[@]}"
-grep -Fq 'SettingsData.iconOwnTone' "${settings_ui[@]}"
+for key in iconFinish iconFinishStrength iconFileStyle iconAppStyle iconShape matugenSurfaceTint darkSurfaceStyle; do
+    grep -Fq "SettingsData.$key" "${settings_ui[@]}"
+    grep -Fq "\"$key\":" "$service"
+done
+for key in widgetIconColor widgetActiveColor switchStateIcons matugenChromiumPolicy matugenBrowserProfiles matugenTemplateEquicord matugenTemplateBetterDiscord; do
+    grep -Fq "SettingsData.$key" "${settings_ui[@]}"
+done
+packs="$ROOT/ThemeSyncIconPacks.qml"
+for option in app-style-glass highlight finish-strength self-colored --probe; do
+    grep -Fq -- "$option" "$packs"
+done
+grep -Fq 'ticket !== packs.revision' "$packs"
+grep -Fq 'PopoutService.toggleProfilePicker()' "${settings_ui[@]}"
+for page in personalization wallpaper_folders lock_screen profiles theme_surfaces surface_shadows theme_icons theme_cursor theme_fonts theme_apps; do
+    grep -Fq "PopoutService.openSettingsWithTab(\"$page\")" "${settings_ui[@]}"
+done
+grep -Fq 'onProfileSwitchingChanged:' "$service"
+grep -Fq 'root.runningSignature === root.configSignature' "$service"
+grep -Fq 'syncFolderColorRequestedRaw && !nativeFolderRecolor' "$service"
+grep -Fq 'onCcWidgetToggled:' "$ROOT/ThemeSyncWidget.qml"
+grep -Fq '"control-center"' "$ROOT/plugin.json"
+if grep -Eq 'SettingsData.icon(Gradient|OwnTone|TileTone)\b' "$ROOT"/*.qml; then
+    printf 'Found a pre-release icon setting removed in Dux 2.2.0\n' >&2
+    exit 1
+fi
 grep -Fq '"iconColorSource":' "$service"
 
 printf 'ui capability contract: ok\n'

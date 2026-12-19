@@ -1389,6 +1389,31 @@ done
 printf '#!/bin/sh\necho "$@" >> "%s/systemctl.log"\nexit 0\n' "$TMP" > "$STUBS/systemctl"
 chmod +x "$STUBS/systemctl"
 
+# Dux's 2.2 portal must remain the sole icon-theme writer, including
+# verify_gsettings retries. Legacy sessions still need the original write.
+cat > "$STUBS/gsettings" <<'SH'
+#!/bin/sh
+case "$1" in
+    writable) echo true ;;
+    get) echo "'Unrelated'" ;;
+    set) echo "$@" >> "$ICON_WRITE_LOG" ;;
+esac
+SH
+for owner in portal legacy; do
+    flags=()
+    [[ $owner != portal ]] || flags+=(--portal-icons)
+    ICON_WRITE_LOG="$TMP/$owner" PATH="$STUBS:$PATH" \
+        "$ROOT/scripts/apply-theme.sh" --compositor generic --icon-theme Papirus-Dark \
+        --sync-kde false --sync-xsettingsd false --backup-enabled false "${flags[@]}" >/dev/null 2>&1
+    grep -q 'interface font-name ' "$TMP/$owner"
+done
+grep -q 'interface icon-theme ' "$TMP/legacy"
+if grep -q 'interface icon-theme ' "$TMP/portal"; then
+    printf 'Dux portal icon setting was overwritten\n' >&2
+    exit 1
+fi
+printf '#!/bin/sh\nexit 0\n' > "$STUBS/gsettings"
+
 live_env() { # $1=platform theme -> captured systemctl args
     rm -f "$TMP/systemctl.log"
     env -u QT_QPA_PLATFORMTHEME -u QT_QPA_PLATFORMTHEME_QT6 PATH="$STUBS:$PATH" \

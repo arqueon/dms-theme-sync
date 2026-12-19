@@ -1,9 +1,9 @@
 {
   "id": "dmsThemeSync",
   "name": "Dux Theme Sync",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "requires_dms": ">=2.0.0",
-  "capabilities": ["dankbar-widget", "daemon", "ipc"],
+  "capabilities": ["control-center", "dankbar-widget", "daemon", "ipc"],
   "category": "appearance",
   "repo": "https://github.com/arqueon/dms-theme-sync",
   "author": "arqueon",

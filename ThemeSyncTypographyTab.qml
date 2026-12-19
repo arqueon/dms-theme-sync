@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Common
+import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
 
@@ -33,6 +34,13 @@ Column {
 
     SectionHeader {
         text: "Typography preview & active metrics"
+    }
+
+    DButton {
+        visible: root.dux22Icons
+        text: "Preview fonts in Dux"
+        iconName: "text_fields"
+        onClicked: PopoutService.openSettingsWithTab("theme_fonts")
     }
 
     StyledRect {

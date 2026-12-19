@@ -70,7 +70,20 @@ PluginComponent {
     readonly property string logicalIconTheme: SettingsData.iconTheme || "System Default"
     readonly property string appliedIconTheme: (typeof SettingsData.resolveAppliedIconTheme === "function" ? SettingsData.resolveAppliedIconTheme() : "") || logicalIconTheme
     readonly property string iconFolderStateApplied: (typeof SettingsData.iconFolderState !== "undefined" && SettingsData.iconFolderState && SettingsData.iconFolderState.applied) ? String(SettingsData.iconFolderState.applied) : ""
-    readonly property string iconTheme: dms22Icons ? appliedIconTheme : logicalIconTheme
+    // dux-icons is a generator, not an installed theme. Preserve toolkit
+    // values until Dux publishes a generation belonging to this selection.
+    readonly property bool iconGenerationPending: dms22Icons && logicalIconTheme === "dux-icons" && appliedIconTheme === logicalIconTheme
+    readonly property string iconTheme: {
+        if (iconGenerationPending)
+            return "System Default";
+        if (!syncFolderColorRequested && logicalIconTheme.endsWith(overlaySuffix))
+            return folderBaseTheme;
+        return dms22Icons ? appliedIconTheme : logicalIconTheme;
+    }
+    readonly property string activeProfile: typeof SessionData.activeConfigProfile === "string" ? SessionData.activeConfigProfile : ""
+    readonly property bool profileSwitching: typeof ConfigProfileService !== "undefined" && ConfigProfileService.switching
+    readonly property string surfaceTint: typeof SettingsData.matugenSurfaceTint === "string" ? SettingsData.matugenSurfaceTint : ""
+    readonly property string darkSurfaceStyle: typeof SettingsData.darkSurfaceStyle === "string" ? SettingsData.darkSurfaceStyle : ""
     readonly property bool iconThemePerMode: typeof SettingsData.iconThemePerMode !== "undefined" ? SettingsData.iconThemePerMode : false
     readonly property string iconThemeDark: typeof SettingsData.iconThemeDark !== "undefined" ? SettingsData.iconThemeDark : logicalIconTheme
     readonly property string iconThemeLight: typeof SettingsData.iconThemeLight !== "undefined" ? SettingsData.iconThemeLight : logicalIconTheme
@@ -110,17 +123,17 @@ PluginComponent {
     readonly property bool papirusInstalled: discoveredIconThemes.some(function(name) {
         return name.indexOf("Papirus") === 0;
     })
-    readonly property string folderColorCapability: iconThemeSupportsFolderColor ? "ready" : "blocked"
-    readonly property string folderColorReason: iconThemeSupportsFolderColor ? "Papirus selected" : (papirusInstalled ? "Papirus installed but Dux uses " + logicalIconTheme : "Papirus not installed")
+    readonly property string folderColorCapability: nativeFolderRecolor || logicalIconTheme === "dux-icons" ? "native" : (iconThemeSupportsFolderColor ? "ready" : "blocked")
+    readonly property string folderColorReason: folderColorCapability === "native" ? "Dux controls folder colors" : (iconThemeSupportsFolderColor ? "Papirus selected" : (papirusInstalled ? "Papirus installed but Dux uses " + logicalIconTheme : "Papirus not installed"))
     readonly property bool syncFolderColorRequestedRaw: pluginData.syncFolderColor !== undefined ? pluginData.syncFolderColor : false
-    // Dux 2.2 ships its own icon-folder pipeline (iconFolderRecolor + a
-    // staged generated theme + icon-folders.json state). While it is present
-    // the plugin's Papirus overlay defers — it would fight the shell's own
-    // recolor and its drift checks — and the reconcile below reverts any
-    // overlay from earlier runs to the saved base theme.
+    // Merely having a native pipeline does not mean it is on or that
+    // the selected Papirus variant has recolorable folders.
     readonly property bool dms22Icons: typeof SettingsData.iconFolderRecolor !== "undefined"
-    readonly property bool folderColorDeferred: syncFolderColorRequestedRaw && dms22Icons
-    readonly property bool syncFolderColorRequested: syncFolderColorRequestedRaw && !dms22Icons
+    readonly property bool nativeFolderRecolor: dms22Icons && !!SettingsData.iconFolderRecolor
+    readonly property bool folderColorDeferred: syncFolderColorRequestedRaw && nativeFolderRecolor
+    readonly property bool syncFolderColorRequested: syncFolderColorRequestedRaw && !nativeFolderRecolor
+    readonly property string inactiveIconTheme: lightIconMode ? iconThemeDark : iconThemeLight
+    readonly property string keepFolderOverlay: syncFolderColorRequested && inactiveIconTheme.endsWith(overlaySuffix) ? inactiveIconTheme : ""
     readonly property bool syncFolderColor: syncFolderColorRequested && iconThemeSupportsFolderColor
     readonly property string folderOverlayTheme: folderBaseTheme + overlaySuffix
     // Cursor accent variants only exist for material-bibata-cursor's
@@ -238,7 +251,7 @@ PluginComponent {
             })
         }
     }
-    readonly property string configSignature: JSON.stringify([regularFont, monoFont, documentFont, regularSize, monoSize, documentSize, fontScaleEffective, qtFontWeight, openTypeFontWeight, iconTheme, iconFolderStateApplied, iconThemeDark, iconThemeLight, iconThemePerMode, cursorTheme, cursorSize, colorMode, gtkThemeLight, gtkThemeDark, qtPlatformTheme, qtStyle, qtSyncMode, applyMatugenColors, syncKde, syncXsettingsd, syncTerminalFonts, syncFolderColorRequested, syncCursorColor, niriBorderMode, niriBorderOpacity, niriBorderRole, niriBorderGradientTo, syncFlatpak, syncKvantum, uniformListBg, appSurfaceDepth, appSurfaceTint, materialSpec, deferQtColors, deferKdeColors, dms22Icons, kvantumColors])
+    readonly property string configSignature: JSON.stringify([regularFont, monoFont, documentFont, regularSize, monoSize, documentSize, fontScaleEffective, qtFontWeight, openTypeFontWeight, activeProfile, surfaceTint, darkSurfaceStyle, nativeFolderRecolor, logicalIconTheme, iconTheme, iconFolderStateApplied, iconThemeDark, iconThemeLight, iconThemePerMode, cursorTheme, cursorSize, colorMode, gtkThemeLight, gtkThemeDark, qtPlatformTheme, qtStyle, qtSyncMode, applyMatugenColors, syncKde, syncXsettingsd, syncTerminalFonts, syncFolderColorRequested, syncCursorColor, niriBorderMode, niriBorderOpacity, niriBorderRole, niriBorderGradientTo, syncFlatpak, syncKvantum, uniformListBg, appSurfaceDepth, appSurfaceTint, materialSpec, deferQtColors, deferKdeColors, dms22Icons, kvantumColors])
 
     // The helper only builds the overlay; it never decides the icon theme. Dux
     // does, through setIconTheme(), which is also what marks lastAppliedIconTheme.
@@ -350,7 +363,9 @@ PluginComponent {
     }
 
     function buildCommand(dryRun) {
-        const args = [helperPath(), "--font", regularFont, "--mono-font", monoFont, "--document-font", documentFont, "--font-size", String(regularSize), "--mono-size", String(monoSize), "--document-size", String(documentSize), "--font-scale", String(fontScaleEffective), "--font-weight", String(qtFontWeight), "--opentype-weight", String(openTypeFontWeight), "--icon-theme", iconTheme, "--cursor-theme", cursorTheme, "--cursor-size", String(cursorSize), "--mode", colorMode, "--gtk-theme-light", gtkThemeLight, "--gtk-theme-dark", gtkThemeDark, "--qt-platform-theme", qtPlatformTheme, "--qt-style", qtStyle, "--qt-sync-mode", qtSyncMode, "--compositor", CompositorService.compositor || "", "--apply-matugen-colors", applyMatugenColors ? "true" : "false", "--sync-kde", syncKde ? "true" : "false", "--sync-xsettingsd", syncXsettingsd ? "true" : "false", "--sync-terminal-fonts", syncTerminalFonts ? "true" : "false", "--sync-folder-color", syncFolderColor ? "true" : "false", "--folder-base-theme", folderBaseTheme, "--sync-cursor-color", syncCursorColor ? "true" : "false", "--dim-niri-border", niriBorderMode !== "off" ? "true" : "false", "--niri-border-mode", niriBorderMode, "--niri-border-opacity", String(niriBorderOpacity), "--niri-border-role", niriBorderRole, "--niri-border-gradient-to", niriBorderGradientTo, "--sync-flatpak", syncFlatpak ? "true" : "false", "--sync-kvantum", syncKvantum ? "true" : "false", "--uniform-list-bg", uniformListBg ? "true" : "false", "--app-surface-depth", appSurfaceDepth, "--app-surface-tint", appSurfaceTint, "--defer-qt-colors", deferQtColors ? "true" : "false", "--defer-kde-colors", deferKdeColors ? "true" : "false", "--kvantum-colors", kvantumColors, "--backup-enabled", backupEnabled ? "true" : "false", "--backup-retention", String(backupRetention)];
+        const args = [helperPath(), "--font", regularFont, "--mono-font", monoFont, "--document-font", documentFont, "--font-size", String(regularSize), "--mono-size", String(monoSize), "--document-size", String(documentSize), "--font-scale", String(fontScaleEffective), "--font-weight", String(qtFontWeight), "--opentype-weight", String(openTypeFontWeight), "--icon-theme", iconTheme, "--cursor-theme", cursorTheme, "--cursor-size", String(cursorSize), "--mode", colorMode, "--gtk-theme-light", gtkThemeLight, "--gtk-theme-dark", gtkThemeDark, "--qt-platform-theme", qtPlatformTheme, "--qt-style", qtStyle, "--qt-sync-mode", qtSyncMode, "--compositor", CompositorService.compositor || "", "--apply-matugen-colors", applyMatugenColors ? "true" : "false", "--sync-kde", syncKde ? "true" : "false", "--sync-xsettingsd", syncXsettingsd ? "true" : "false", "--sync-terminal-fonts", syncTerminalFonts ? "true" : "false", "--sync-folder-color", syncFolderColor ? "true" : "false", "--folder-base-theme", folderBaseTheme, "--keep-folder-overlay", keepFolderOverlay, "--sync-cursor-color", syncCursorColor ? "true" : "false", "--dim-niri-border", niriBorderMode !== "off" ? "true" : "false", "--niri-border-mode", niriBorderMode, "--niri-border-opacity", String(niriBorderOpacity), "--niri-border-role", niriBorderRole, "--niri-border-gradient-to", niriBorderGradientTo, "--sync-flatpak", syncFlatpak ? "true" : "false", "--sync-kvantum", syncKvantum ? "true" : "false", "--uniform-list-bg", uniformListBg ? "true" : "false", "--app-surface-depth", appSurfaceDepth, "--app-surface-tint", appSurfaceTint, "--defer-qt-colors", deferQtColors ? "true" : "false", "--defer-kde-colors", deferKdeColors ? "true" : "false", "--kvantum-colors", kvantumColors, "--backup-enabled", backupEnabled ? "true" : "false", "--backup-retention", String(backupRetention)];
+        if (dms22Icons)
+            args.push("--portal-icons");
         if (dryRun)
             args.push("--dry-run");
 
@@ -397,6 +412,10 @@ PluginComponent {
     }
 
     function runApply() {
+        if (profileSwitching) {
+            pendingApply = true;
+            return;
+        }
         if (applying) {
             pendingApply = true;
             return ;
@@ -451,19 +470,28 @@ PluginComponent {
         if (ready)
             scheduleXresourcesPrune();
     }
+    onProfileSwitchingChanged: {
+        if (!profileSwitching && !applying && pendingApply) {
+            pendingApply = false;
+            if (autoSync || manualRequest)
+                applyDebounce.restart();
+        }
+    }
     onConfigSignatureChanged: {
         if (autoSync && ready)
             requestApply(false);
 
     }
     onAutoSyncChanged: {
-        if (autoSync)
+        if (autoSync && ready)
             requestApply(false);
-
+        else if (!autoSync && !manualRequest) {
+            applyDebounce.stop();
+            pendingApply = false;
+        }
     }
     Component.onCompleted: {
-        if (autoSync)
-            startupTimer.start();
+        startupTimer.start();
 
     }
 
@@ -474,7 +502,8 @@ PluginComponent {
         repeat: false
         onTriggered: {
             root.ready = true;
-            root.requestApply(false);
+            if (root.autoSync)
+                root.requestApply(false);
         }
     }
 
@@ -495,7 +524,9 @@ PluginComponent {
 
         interval: 250
         repeat: false
-        onTriggered: Quickshell.execDetached([root.themeReloadHelperPath()])
+        onTriggered: Quickshell.execDetached(root.dms22Icons
+            ? [root.themeReloadHelperPath(), "--portal-icons"]
+            : [root.themeReloadHelperPath()])
     }
 
     Timer {
@@ -543,8 +574,12 @@ PluginComponent {
             root.applying = false;
             if (exitCode === 0 && root.currentAction === "apply") {
                 root.appliedSignature = root.runningSignature;
-                root.reconcileIconTheme(output);
-                root.reconcileCursorTheme(output);
+                // A late result from the previous profile must not change
+                // the new profile's icon or cursor choices.
+                if (!root.profileSwitching && root.runningSignature === root.configSignature) {
+                    root.reconcileIconTheme(output);
+                    root.reconcileCursorTheme(output);
+                }
                 applicationThemeReloadTimer.restart();
                 if (staleExport && root.matugenExportRetrySignature !== root.runningSignature) {
                     root.matugenExportRetrySignature = root.runningSignature;
@@ -654,10 +689,26 @@ PluginComponent {
                 "niriBorderRole": root.niriBorderRole,
                 "niriBorderGradientTo": root.niriBorderGradientTo,
                 "dms22Icons": root.dms22Icons,
+                "activeProfile": root.activeProfile,
+                "profileSwitching": root.profileSwitching,
+                "matugenSurfaceTint": root.surfaceTint || null,
+                "darkSurfaceStyle": root.darkSurfaceStyle || null,
+                "iconGenerationPending": root.iconGenerationPending,
+                "iconFolderRecolor": root.nativeFolderRecolor,
+                "syncFolderColor": root.syncFolderColor,
+                "widgetIconColor": SettingsData.widgetIconColor ?? null,
+                "widgetActiveColor": SettingsData.widgetActiveColor ?? null,
+                "switchStateIcons": SettingsData.switchStateIcons ?? null,
+                "controlCenterIconScale": SettingsData.controlCenterIconScale ?? null,
+                "controlCenterEditLayout": SettingsData.controlCenterEditLayout ?? null,
+                "iconAppStyle": SettingsData.iconAppStyle ?? null,
+                "iconShape": SettingsData.iconShape ?? null,
+                "iconFinish": SettingsData.iconFinish ?? null,
+                "iconFinishStrength": SettingsData.iconFinishStrength ?? null,
+                "iconTileColor": SettingsData.iconTileColor ?? null,
+                "iconFileStyle": SettingsData.iconFileStyle ?? null,
                 "iconColorSource": typeof SettingsData.iconColorSource !== "undefined" ? SettingsData.iconColorSource : null,
                 "iconTileStyle": typeof SettingsData.iconTileStyle !== "undefined" ? SettingsData.iconTileStyle : null,
-                "iconTileTone": typeof SettingsData.iconTileTone !== "undefined" ? SettingsData.iconTileTone : null,
-                "iconOwnTone": typeof SettingsData.iconOwnTone !== "undefined" ? SettingsData.iconOwnTone : null,
                 "folderColorDeferred": root.folderColorDeferred,
                 "cursorColorDeferred": root.cursorColorDeferred,
                 "applyFontScale": root.applyFontScale,

@@ -25,6 +25,54 @@ Column {
         text: "Dux appearance"
     }
 
+    Flow {
+        width: parent.width
+        spacing: Theme.spacingS
+        visible: root.hasProfiles
+
+        DButton {
+            iconName: "wallpaper"
+            text: "Wallpaper & presets"
+            onClicked: PopoutService.openSettingsWithTab("personalization")
+        }
+
+        DButton {
+            iconName: "folder"
+            text: "Wallpaper folders"
+            onClicked: PopoutService.openSettingsWithTab("wallpaper_folders")
+        }
+
+        DButton {
+            iconName: "lock"
+            text: "Lock screen preview"
+            onClicked: PopoutService.openSettingsWithTab("lock_screen")
+        }
+
+        DButton {
+            iconName: "style"
+            text: "Switch profile"
+            onClicked: PopoutService.toggleProfilePicker()
+        }
+
+        DButton {
+            iconName: "tune"
+            text: "Manage profiles"
+            onClicked: PopoutService.openSettingsWithTab("profiles")
+        }
+    }
+
+    StyledText {
+        width: parent.width
+        visible: root.hasProfiles
+        text: {
+            const profile = typeof ConfigProfileService !== "undefined" ? ConfigProfileService.activeProfile : null;
+            return (profile ? "Active profile: " + profile.name + ". " : "") + "Profiles apply Dux settings. Theme Sync backups cover application files.";
+        }
+        font.pixelSize: Theme.fontSizeSmall
+        color: Theme.surfaceVariantText
+        wrapMode: Text.WordWrap
+    }
+
     Column {
         width: parent.width
         spacing: Theme.spacingS
@@ -300,6 +348,21 @@ Column {
         }
     }
 
+    DToggle {
+        width: parent.width
+        visible: typeof SettingsData.darkSurfaceStyle !== "undefined"
+        text: "Pure black in dark mode"
+        description: "Use black backgrounds on Dux panels. Set application backgrounds separately in GTK & Qt."
+        checked: SettingsData.darkSurfaceStyle === "black"
+        onToggled: function(isChecked) {
+            const style = isChecked ? "black" : "standard";
+            if (style !== SettingsData.darkSurfaceStyle) {
+                Theme.screenTransition();
+                SettingsData.set("darkSurfaceStyle", style);
+            }
+        }
+    }
+
     Column {
         width: parent.width
         spacing: Theme.spacingS
@@ -370,6 +433,40 @@ Column {
                 const spec = root.specOptions[index].value;
                 if (spec && spec !== SettingsData.matugenSpec)
                     SettingsData.setMatugenSpec(spec);
+            }
+        }
+    }
+
+    Column {
+        width: parent.width
+        spacing: Theme.spacingS
+        visible: root.specControlAvailable && root.isDynamicTheme && root.materialSpec === "dms" && typeof SettingsData.matugenSurfaceTint !== "undefined"
+
+        StyledText {
+            width: parent.width
+            text: "Surface tint · Bold palette"
+            font.pixelSize: Theme.fontSizeMedium
+            font.weight: Font.Medium
+            color: Theme.surfaceText
+        }
+
+        StyledText {
+            width: parent.width
+            text: "Choose how much wallpaper color reaches Dux and themed applications." + (root.appSurfaceTintValue !== "dux" ? " Your GTK & Qt tint overrides this in applications. Choose Dux default there to follow the palette." : "")
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+            wrapMode: Text.WordWrap
+        }
+
+        DButtonGroup {
+            readonly property var values: ["off", "low", "default", "high"]
+            width: parent.width
+            fillWidth: true
+            model: ["Off", "Low", "Default", "High"]
+            currentIndex: values.indexOf(SettingsData.matugenSurfaceTint)
+            onSelectionChanged: function(index, selected) {
+                if (selected && values[index] && values[index] !== SettingsData.matugenSurfaceTint)
+                    SettingsData.set("matugenSurfaceTint", values[index]);
             }
         }
     }
@@ -702,6 +799,64 @@ Column {
 
     SectionHeader {
         text: "Dux shapes & surfaces"
+    }
+
+    Flow {
+        width: parent.width
+        spacing: Theme.spacingS
+        visible: root.dux22Icons
+
+        DButton {
+            text: "Blur & borders"
+            iconName: "blur_on"
+            onClicked: PopoutService.openSettingsWithTab("theme_surfaces")
+        }
+
+        DButton {
+            text: "Panel shadows"
+            iconName: "layers"
+            onClicked: PopoutService.openSettingsWithTab("surface_shadows")
+        }
+    }
+
+    DToggle {
+        width: parent.width
+        visible: typeof SettingsData.scrollShadowsEnabled !== "undefined"
+        text: "Scroll shadows"
+        description: "Fade the edges of scrollable Dux panels."
+        checked: !!SettingsData.scrollShadowsEnabled
+        onToggled: value => SettingsData.set("scrollShadowsEnabled", value)
+    }
+
+    ShellChoice {
+        title: "Dux settings window layout"
+        key: "settingsWindowLayout"
+        labels: ["Integrated", "Handle", "Hidden"]
+        values: ["integrated", "handle", "hidden"]
+        enabled: !!SettingsData.floatingWindowTitleBars
+    }
+
+    ShellChoice {
+        title: "Settings sidebar background"
+        key: "settingsWindowSidebarTone"
+        labels: ["One tone", "Two tones"]
+        values: ["one", "two"]
+    }
+
+    ShellChoice {
+        title: "Control Center and dashboard editor"
+        key: "controlCenterEditLayout"
+        labels: ["Docked", "Sheet"]
+        values: ["docked", "sheet"]
+    }
+
+    DToggle {
+        width: parent.width
+        visible: typeof SettingsData.switchStateIcons !== "undefined"
+        text: "Show switch state icons"
+        description: "Mark on and off states on Dux switches so you can tell them apart without relying on color."
+        checked: !!SettingsData.switchStateIcons
+        onToggled: value => SettingsData.set("switchStateIcons", value)
     }
 
     Column {
@@ -1093,6 +1248,60 @@ Column {
     Column {
         width: parent.width
         spacing: Theme.spacingS
+        visible: typeof SettingsData.controlCenterIconScale !== "undefined"
+
+        StyledText {
+            text: "Control Center icon size"
+            font.pixelSize: Theme.fontSizeMedium
+            color: Theme.surfaceText
+        }
+
+        DSlider {
+            id: ccScale
+            width: parent.width
+            minimum: 50
+            maximum: 150
+            step: 5
+            unit: "%"
+            wheelEnabled: false
+            Binding on value {
+                when: !ccScale.isDragging
+                value: Math.round((SettingsData.controlCenterIconScale || 1) * 100)
+            }
+            onSliderDragFinished: value => SettingsData.set("controlCenterIconScale", value / 100)
+        }
+    }
+
+    ThemeSyncColorPickerRow {
+        width: parent.width
+        visible: typeof SettingsData.widgetIconColor !== "undefined"
+        text: "Bar widget icons"
+        pickerTitle: "Bar widget icon color"
+        defaultColor: Theme.surfaceText
+        options: [{label: "Default", value: "default"}, {label: "Primary", value: "primary"},
+            {label: "Secondary", value: "secondary"}, {label: "Tertiary", value: "tertiary"}, {label: "Custom", value: "custom"}]
+        currentMode: SettingsData.widgetIconColor || "default"
+        customColor: SettingsData.widgetIconCustomColor || Theme.surfaceText
+        onModeSelected: mode => SettingsData.set("widgetIconColor", mode)
+        onCustomColorSelected: color => SettingsData.set("widgetIconCustomColor", color.toString())
+    }
+
+    ThemeSyncColorPickerRow {
+        width: parent.width
+        visible: typeof SettingsData.widgetActiveColor !== "undefined"
+        text: "Active bar widgets"
+        pickerTitle: "Active widget color"
+        options: [{label: "Primary", value: "primary"}, {label: "Secondary", value: "secondary"},
+            {label: "Tertiary", value: "tertiary"}, {label: "None", value: "none"}, {label: "Custom", value: "custom"}]
+        currentMode: SettingsData.widgetActiveColor || "primary"
+        customColor: SettingsData.widgetActiveCustomColor || Theme.primary
+        onModeSelected: mode => SettingsData.set("widgetActiveColor", mode)
+        onCustomColorSelected: color => SettingsData.set("widgetActiveCustomColor", color.toString())
+    }
+
+    Column {
+        width: parent.width
+        spacing: Theme.spacingS
         visible: root.surfaceRolesAvailable
 
         DButton {
@@ -1213,6 +1422,37 @@ Column {
 
     }
 
+
+    component ShellChoice: Column {
+        id: choice
+
+        required property string title
+        required property string key
+        required property var labels
+        required property var values
+
+        width: parent.width
+        spacing: Theme.spacingS
+        visible: typeof SettingsData[key] !== "undefined"
+
+        StyledText {
+            text: choice.title
+            font.pixelSize: Theme.fontSizeMedium
+            color: Theme.surfaceText
+        }
+
+        DButtonGroup {
+            width: parent.width
+            fillWidth: true
+            model: choice.labels
+            currentIndex: choice.values.indexOf(SettingsData[choice.key])
+            onSelectionChanged: function(index, selected) {
+                const next = choice.values[index];
+                if (selected && next && next !== SettingsData[choice.key])
+                    SettingsData.set(choice.key, next);
+            }
+        }
+    }
 
     component SectionHeader: StyledText {
         width: parent ? parent.width : 0

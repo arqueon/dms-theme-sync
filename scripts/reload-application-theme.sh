@@ -129,7 +129,9 @@ elif [[ -z ${DMS_THEME_RELOAD_TEST_LOG:-} ]]; then
                 gsettings set org.gnome.desktop.a11y.interface reduced-motion "$current_rm" >/dev/null 2>&1 || true
             fi
             current_icon=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "'" || true)
-            if [[ $current_icon == *-DankFolders ]]; then
+            # Dux 2.2 treats a transient change to the base theme as an
+            # external override and resets BOTH mode selections to System Default.
+            if [[ ${1:-} != --portal-icons && $current_icon == *-DankFolders ]]; then
                 base_icon=${current_icon%-DankFolders}
                 gsettings set org.gnome.desktop.interface icon-theme "$base_icon" >/dev/null 2>&1 || true
                 sleep 0.15

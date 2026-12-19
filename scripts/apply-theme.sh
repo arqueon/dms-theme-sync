@@ -24,6 +24,8 @@ SYNC_KDE=true
 SYNC_XSETTINGSD=true
 SYNC_TERMINAL_FONTS=false
 SYNC_FOLDER_COLOR=false
+KEEP_FOLDER_OVERLAY=""
+PORTAL_ICONS=false
 FOLDER_BASE_THEME=""
 SYNC_CURSOR_COLOR=false
 DIM_NIRI_BORDER=false
@@ -77,6 +79,8 @@ while (( $# )); do
         --niri-border-opacity) NIRI_BORDER_OPACITY=${2:?}; shift 2 ;;
         --niri-border-role) NIRI_BORDER_ROLE=${2:?}; shift 2 ;;
         --niri-border-gradient-to) NIRI_BORDER_GRADIENT_TO=${2:?}; shift 2 ;;
+        --portal-icons) PORTAL_ICONS=true; shift ;;
+        --keep-folder-overlay) KEEP_FOLDER_OVERLAY=${2-}; shift 2 ;;
         --folder-base-theme) FOLDER_BASE_THEME=${2-}; shift 2 ;;
         --sync-flatpak) SYNC_FLATPAK=${2:?}; shift 2 ;;
         --sync-kvantum) SYNC_KVANTUM=${2:?}; shift 2 ;;
@@ -1365,6 +1369,8 @@ fi
 # leaves behind if the process dies between mkdir and the final rename.
 if ! $DRY_RUN; then
     for stale in "$icons_home"/*"$OVERLAY_SUFFIX"; do
+        # A different pack may still be the inactive mode's canonical choice.
+        [[ ${stale##*/} == "$KEEP_FOLDER_OVERLAY" ]] && continue
         [[ -d $stale && $stale != "$overlay_dir" ]] && rm -rf "$stale"
     done
     for stale in "$icons_home"/.*"$OVERLAY_SUFFIX".tmp.* \
@@ -1429,6 +1435,16 @@ resolve_matugen_accent() {
         printf '%s' "$kv_primary"
     fi
 }
+
+# Dux may retire a staged generation while this process waits for Matugen.
+# Never point applications at the generator name or a vanished generation.
+if [[ $ICON_THEME == dux-icons || $ICON_THEME =~ -dms-[0-9a-f]{8}$ ]]; then
+    generated_dir=$(icon_theme_dir "$ICON_THEME" || true)
+    if [[ $ICON_THEME == dux-icons || -z $generated_dir || ! -f $generated_dir/index.theme ]]; then
+        log "icon-theme: waiting for Dux generation; preserving application icons"
+        ICON_THEME=""
+    fi
+fi
 
 QT_ICON_THEME=$ICON_THEME
 FOLDER_OVERLAY_SIG=""
@@ -1499,7 +1515,7 @@ elif [[ $SYNC_FOLDER_COLOR != true ]] && ! $DRY_RUN; then
     for stale_alias in "$icons_home/."*"$OVERLAY_SUFFIX"-*; do
         [[ -L $stale_alias ]] && rm -f "$stale_alias"
     done
-    if [[ -d $overlay_dir ]]; then
+    if [[ -d $overlay_dir && ${overlay_dir##*/} != "$KEEP_FOLDER_OVERLAY" ]]; then
         rm -rf "$overlay_dir"   # toggle turned off: leave no orphan theme behind
         log "ICON_THEME_RELOAD_REQUIRED:${overlay_dir##*/}"
     fi
@@ -1766,6 +1782,9 @@ update_space_key() {
 
 set_gsetting_string() {
     local schema=$1 key=$2 value=$3 escaped
+    # The Dux 2.2 portal owns this key, including drift recovery. A stale
+    # helper must not write the previous profile's pick back over it.
+    [[ $PORTAL_ICONS == true && $key == icon-theme ]] && return 0
     [[ -n $value ]] || return
     [[ $NO_RUNTIME == true ]] && return
     command -v gsettings >/dev/null 2>&1 || return

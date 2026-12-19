@@ -19,6 +19,15 @@ PluginComponent {
     pluginId: "dmsThemeSync"
     pluginService: PluginService
 
+    // Control Center tiles are transient. Keep the window on the daemon
+    // so closing the popout cannot destroy the newly opened dialog.
+    ccWidgetIcon: "palette"
+    ccWidgetPrimaryText: "Theme Sync"
+    ccWidgetSecondaryText: pluginData.autoSync === false ? "Manual" : "Automatic"
+    ccWidgetIsToggle: false
+    ccWidgetIsActive: pluginData.autoSync !== false
+    onCcWidgetToggled: Quickshell.execDetached(["dms", "ipc", "call", "dmsThemeSync", "configure"])
+
     // The widget owns its own dialog instead of opening the daemon's over IPC,
     // so the bar button keeps working regardless of IPC handler state.
     ThemeSyncDialog {

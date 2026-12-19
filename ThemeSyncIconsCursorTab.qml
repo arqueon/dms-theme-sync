@@ -11,6 +11,24 @@ Column {
 
     required property var root
 
+    component PackPreview: Row {
+        required property var sources
+        spacing: Theme.spacingS
+        visible: sources.length > 0
+        Repeater {
+            model: parent.sources.slice(0, 8)
+            Image {
+                required property string modelData
+                width: Theme.iconSizeLarge
+                height: width
+                fillMode: Image.PreserveAspectFit
+                sourceSize: Qt.size(width, height)
+                source: modelData.startsWith("/") ? "file://" + modelData : modelData
+                asynchronous: true
+            }
+        }
+    }
+
     function loadValue() {
         for (let i = 0; i < children.length; i++) {
             if (children[i] && typeof children[i].loadValue === "function")
@@ -115,21 +133,87 @@ Column {
             wrapMode: Text.WordWrap
         }
 
+        Flow {
+            width: parent.width
+            spacing: Theme.spacingS
+            visible: root.dux22Icons
+
+            DButton {
+                text: "Manage icon packs"
+                iconName: "interests"
+                onClicked: PopoutService.openSettingsWithTab("theme_icons")
+            }
+            DButton {
+                text: "Refresh packs"
+                iconName: "refresh"
+                onClicked: {
+                    SettingsData.detectAvailableIconThemes();
+                    SettingsData.detectAvailableCursorThemes();
+                    root.packs.refresh();
+                }
+            }
+        }
+
+        StyledText {
+            width: parent.width
+            visible: root.dux22Icons && !!root.packs.generator && !root.packs.generatorReady
+            text: root.packs.generator?.code === "no-generator" ? "Dux Icons needs the optional dux-icons command. Install it and refresh packs. Your existing themes still work." : (root.packs.generator?.reason || "")
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+            wrapMode: Text.WordWrap
+        }
+
+        DButtonGroup {
+            width: parent.width
+            visible: root.dux22Icons && root.iconThemePerMode
+            fillWidth: true
+            model: ["Preview dark", "Preview light"]
+            currentIndex: root.editLightIcons ? 1 : 0
+            onSelectionChanged: function(index, selected) {
+                if (selected)
+                    root.editLightIcons = index === 1;
+            }
+        }
+
+        PackPreview {
+            sources: root.packs.previews(root.editedIconTheme === "System Default" ? SettingsData.systemDefaultIconTheme : root.editedIconTheme, false)
+        }
+
+        StyledText {
+            width: parent.width
+            visible: root.pickedDuxIcons && root.packs.generatorReady && !root.packs.generatedPreviews.length
+            text: "Dux shows the generated icons once this pack is active and ready."
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+            wrapMode: Text.WordWrap
+        }
+
         DToggle {
             width: parent.width
-            visible: root.dux22Icons && !root.pickedDuxIcons
-            text: "Match folder colors to theme (Dux 2.2)"
-            description: "Recolor the selected icon pack's folders natively through Dux 2.2's icon pipeline."
-            checked: !!SettingsData.iconFolderRecolor
+            visible: root.dux22Icons && (!root.pickedDuxIcons || root.nativeFolderRecolor)
+            enabled: root.nativeFolderRecolor || root.packs.canRecolor
+            text: "Match folder colors to theme"
+            description: "Dux applies this to compatible packs in both modes. Dux Icons already follows the palette."
+            checked: root.nativeFolderRecolor
             onToggled: function(isChecked) {
-                SettingsData.set("iconFolderRecolor", isChecked);
+                if (!isChecked || root.packs.canRecolor)
+                    SettingsData.set("iconFolderRecolor", isChecked);
             }
+        }
+
+        StyledText {
+            width: parent.width
+            visible: root.dux22Icons && !root.pickedDuxIcons && !root.packs.canRecolor
+            text: root.editedIconTheme === "System Default" ? "Select a pack to check folder colors." : !Theme.matugenAvailable ? "Folder colors require Matugen." : (root.packs.folders?.reason || "Checking folder colors…")
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+            wrapMode: Text.WordWrap
         }
 
         Column {
             width: parent.width
             spacing: Theme.spacingS
-            visible: root.pickedDuxIcons
+            visible: root.pickedDuxIcons && root.packs.generatorReady
 
             StyledText {
                 text: "Dux Icons styling (Dux 2.2)"
@@ -169,24 +253,60 @@ Column {
             DDropdown {
                 width: parent.width
                 visible: typeof SettingsData.iconAppStyle !== "undefined"
-                options: ["Color", "Tinted", "Themed", "Monochrome"]
-                optionValues: ["color", "tinted", "themed", "monochrome"]
-                currentValue: SettingsData.iconAppStyle || "themed"
+                options: root.packs.styles.map(style => style.charAt(0).toUpperCase() + style.slice(1))
+                optionValues: root.packs.styles
+                currentValue: SettingsData.iconAppStyle || "color"
                 onValueChanged: function(value) {
                     if (value && value !== SettingsData.iconAppStyle)
                         SettingsData.set("iconAppStyle", value);
                 }
             }
 
+            StyledText {
+                width: parent.width
+                visible: typeof SettingsData.iconFinish !== "undefined"
+                text: "Tile finish"
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+            }
+
+            DDropdown {
+                width: parent.width
+                visible: typeof SettingsData.iconFinish !== "undefined"
+                options: ["Flat", "Shaded", "Highlight", "Shaded + highlight"].slice(0, root.packs.finishes.length)
+                optionValues: root.packs.finishes
+                currentValue: SettingsData.iconFinish || "highlight"
+                onValueChanged: function(value) {
+                    if (root.packs.finishes.includes(value) && value !== SettingsData.iconFinish)
+                        SettingsData.set("iconFinish", value);
+                }
+            }
+
             DToggle {
                 width: parent.width
-                visible: typeof SettingsData.iconGradient !== "undefined"
-                text: "Shaded icons"
-                description: "Fill each icon tile with a soft top-to-bottom gradient."
-                checked: !!SettingsData.iconGradient
+                visible: root.packs.strengthAvailable
+                text: "Custom finish strength"
+                description: SettingsData.iconAppStyle === "glass" ? "Adjust the frost on Glass tiles. Turn off to use the generator default." : "Adjust shading and highlights. Turn off to use the generator default."
+                checked: SettingsData.iconFinishStrength >= 0
                 onToggled: function(isChecked) {
-                    if (isChecked !== SettingsData.iconGradient)
-                        SettingsData.set("iconGradient", isChecked);
+                    SettingsData.set("iconFinishStrength", isChecked ? 50 : -1);
+                }
+            }
+
+            DSlider {
+                id: finishStrength
+                width: parent.width
+                visible: root.packs.strengthAvailable && SettingsData.iconFinishStrength >= 0
+                minimum: 0
+                maximum: 100
+                wheelEnabled: false
+                onSliderDragFinished: function(finalValue) {
+                    if (visible && finalValue !== SettingsData.iconFinishStrength)
+                        SettingsData.set("iconFinishStrength", finalValue);
+                }
+                Binding on value {
+                    when: !finishStrength.isDragging
+                    value: SettingsData.iconFinishStrength >= 0 ? SettingsData.iconFinishStrength : 50
                 }
             }
 
@@ -250,31 +370,6 @@ Column {
                 }
             }
 
-            DToggle {
-                width: parent.width
-                visible: typeof SettingsData.iconTileTone !== "undefined"
-                text: "Custom tile tone"
-                description: "Override the automatic tile lightness behind each Dux icon."
-                checked: Number(SettingsData.iconTileTone) >= 0
-                onToggled: function(isChecked) {
-                    SettingsData.set("iconTileTone", isChecked ? 50 : -1);
-                }
-            }
-
-            DSlider {
-                id: iconTileToneSlider
-
-                width: parent.width
-                visible: typeof SettingsData.iconTileTone !== "undefined" && Number(SettingsData.iconTileTone) >= 0
-                minimum: 0
-                maximum: 100
-                wheelEnabled: false
-                value: Math.max(0, Number(SettingsData.iconTileTone || 0))
-                onSliderDragFinished: function(finalValue) {
-                    SettingsData.set("iconTileTone", Math.round(finalValue));
-                }
-            }
-
             StyledText {
                 width: parent.width
                 visible: typeof SettingsData.iconFileStyle !== "undefined"
@@ -295,31 +390,6 @@ Column {
                 }
             }
 
-            DToggle {
-                width: parent.width
-                visible: typeof SettingsData.iconOwnTone !== "undefined" && root.dux22ColorAppIcons
-                text: "Custom Dux app tone"
-                description: "Override the automatic shade of Dux Labs app art on its tile."
-                checked: Number(SettingsData.iconOwnTone) >= 0
-                onToggled: function(isChecked) {
-                    SettingsData.set("iconOwnTone", isChecked ? 70 : -1);
-                }
-            }
-
-            DSlider {
-                id: iconOwnToneSlider
-
-                width: parent.width
-                visible: typeof SettingsData.iconOwnTone !== "undefined" && root.dux22ColorAppIcons && Number(SettingsData.iconOwnTone) >= 0
-                minimum: 40
-                maximum: 98
-                wheelEnabled: false
-                value: Math.max(40, Number(SettingsData.iconOwnTone || 40))
-                onSliderDragFinished: function(finalValue) {
-                    SettingsData.set("iconOwnTone", Math.round(finalValue));
-                }
-            }
-
         }
 
     }
@@ -327,25 +397,17 @@ Column {
 
     ToggleSetting {
         settingKey: "syncFolderColor"
-        label: "Sync icon folder color (requires Papirus)"
-        description: "Recolors the folder icons to follow the Material You accent. Only Papirus ships the ~80 folder color variants this needs, so the toggle does nothing with any other icon theme — yours is kept exactly as you set it. When on, the plugin generates a small overlay theme in ~/.local/share/icons that inherits Papirus and only overrides the folders (about 4 MB of symlinks, no root needed, and Papirus updates are inherited). The accent is matched by hue, not by nearest RGB, because Material You hands out pastel tints in dark mode."
+        label: "Papirus folder accents"
+        description: root.nativeFolderRecolor ? "Turn off Dux folder colors to use the Papirus overlay." : "Match Papirus folders to the Material accent, including packs that Dux cannot recolor. Other icon packs keep their own artwork."
         defaultValue: false
-        enabled: root.anyIconModeSupportsFolderColor && !root.dux22Icons
-    }
-
-    StyledText {
-        width: parent.width
-        visible: root.dux22Icons
-        text: "Dux 2.2+ now manages icon folders natively (Settings → Appearance → Dux Icons). This overlay defers to it automatically and any previously generated overlay is reverted on the next apply; prefer Dux's own recolor."
-        font.pixelSize: Theme.fontSizeSmall
-        color: Theme.warning
-        wrapMode: Text.WordWrap
+        enabled: root.anyIconModeSupportsFolderColor && !root.nativeFolderRecolor
+        visible: !root.dux22Icons || root.anyIconModeSupportsFolderColor
     }
 
     Column {
         width: parent.width
         spacing: Theme.spacingS
-        visible: !root.iconThemeSupportsFolderColor
+        visible: !root.dux22Icons && !root.iconThemeSupportsFolderColor
 
         StyledText {
             width: parent.width
@@ -382,10 +444,21 @@ Column {
 
         StyledText {
             width: parent.width
-            text: "Updates the canonical Dux cursor theme"
+            text: "Updates the cursor across Dux and supported applications."
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
+        }
+
+        DButton {
+            visible: root.dux22Icons
+            text: "Manage cursor packs"
+            iconName: "mouse"
+            onClicked: PopoutService.openSettingsWithTab("theme_cursor")
+        }
+
+        PackPreview {
+            sources: root.packs.previews(SettingsData.cursorSettings?.theme === "System Default" ? SettingsData.systemDefaultCursorTheme : SettingsData.cursorSettings?.theme, true)
         }
 
         DDropdown {

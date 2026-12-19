@@ -1,5 +1,12 @@
 # Change history
 
+## 0.20.0 — 2026-12-18
+
+- Added Dux Desktop 2.2.0 icon and cursor previews, pack management links, and per-mode preview selection. Dux Icons capabilities now come from the installed generator. Glass, four tile finishes and adjustable finish strength replace the pre-release gradient and tone settings.
+- Added profile switching, wallpaper presets, pure black surfaces, dynamic Bold palette tint, widget colors, switch indicators, scroll shadows, settings layout, and Control Center controls and tile. Added native browser and Discord client theme options.
+- Preserved Papirus accents when native recoloring is off and protected the inactive mode's overlay. Dux 2.2 alone writes the portal icon key, avoiding a reset of both modes when GTK refreshes.
+- Protected application icon settings during generation and suppressed stale profile results. Added tests for generated packs, missing packs, per-mode cleanup and portal ownership.
+
 ## 0.19.0 — 2026-12-13
 
 - **Movable, resizable floating window, 6-tab settings organization, and unified typography/font-size sync:**

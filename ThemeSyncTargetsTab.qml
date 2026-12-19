@@ -25,6 +25,54 @@ Column {
         text: "Propagation targets"
     }
 
+    Column {
+        width: parent.width
+        spacing: Theme.spacingS
+        visible: typeof SettingsData.matugenBrowserProfiles !== "undefined" && Theme.matugenAvailable
+
+        DToggle {
+            width: parent.width
+            text: "Chromium browser colors"
+            description: "Dux needs administrator access to set a system policy. It locks the browser color picker in Chrome, Chromium, Brave, Edge and Helium."
+            checked: !!SettingsData.matugenChromiumPolicy
+            onToggled: value => SettingsData.set("matugenChromiumPolicy", value)
+        }
+
+        DToggle {
+            width: parent.width
+            text: "Firefox and Zen profiles"
+            description: "Dux enables userChrome and adds colors to Material Fox and Zen profiles. Restart the browser to apply."
+            checked: !!SettingsData.matugenBrowserProfiles
+            onToggled: value => SettingsData.set("matugenBrowserProfiles", value)
+        }
+
+        DToggle {
+            width: parent.width
+            visible: typeof SettingsData.matugenTemplateEquicord !== "undefined"
+            enabled: !!SettingsData.runDmsMatugenTemplates
+            text: "Equicord"
+            description: "Generate the Dux Matugen theme for Equicord."
+            checked: !!SettingsData.matugenTemplateEquicord
+            onToggled: value => SettingsData.set("matugenTemplateEquicord", value)
+        }
+
+        DToggle {
+            width: parent.width
+            visible: typeof SettingsData.matugenTemplateBetterDiscord !== "undefined"
+            enabled: !!SettingsData.runDmsMatugenTemplates
+            text: "BetterDiscord"
+            description: "Generate the Dux Matugen theme for BetterDiscord."
+            checked: !!SettingsData.matugenTemplateBetterDiscord
+            onToggled: value => SettingsData.set("matugenTemplateBetterDiscord", value)
+        }
+
+        DButton {
+            text: "Manage Dux app templates"
+            iconName: "tune"
+            onClicked: PopoutService.openSettingsWithTab("theme_apps")
+        }
+    }
+
     ToggleSetting {
         settingKey: "syncKde"
         label: "Synchronize KDE configuration"

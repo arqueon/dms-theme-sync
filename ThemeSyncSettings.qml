@@ -105,9 +105,10 @@ PluginSettings {
         return o.label;
     })
     readonly property bool dms21: typeof SettingsData.interfaceStyle !== "undefined" || typeof SettingsData.density !== "undefined"
-    // Dux 2.2 ships its own icon-folder pipeline; while it is present, the
-    // plugin's folder-color overlay defers to it automatically.
+    // Probe features individually so older shells can load the same panel.
     readonly property bool dux22Icons: typeof SettingsData.iconFolderRecolor !== "undefined"
+    readonly property bool nativeFolderRecolor: dux22Icons && !!SettingsData.iconFolderRecolor
+    readonly property bool hasProfiles: typeof PopoutService.toggleProfilePicker === "function"
     readonly property bool dux22ColorAppIcons: !SettingsData.iconAppStyle || SettingsData.iconAppStyle === "color"
     readonly property bool dux22TiledAppIcons: dux22ColorAppIcons || SettingsData.iconAppStyle === "tinted"
     readonly property bool dux22TileStyled: dux22TiledAppIcons && (SettingsData.iconTileColor === "app" || (SettingsData.iconTileColor === "edge" && SettingsData.iconAppStyle === "tinted"))
@@ -149,7 +150,27 @@ PluginSettings {
         return name && name !== "System Default";
     })
     property var fallbackIconThemes: [SettingsData.iconTheme || "System Default"]
-    readonly property var installedIconThemes: root.mergeCurrentIntoList(hasDmsIconThemes ? SettingsData.availableIconThemes : fallbackIconThemes, SettingsData.iconTheme || "System Default")
+    readonly property var installedIconThemes: {
+        const names = (hasDmsIconThemes ? SettingsData.availableIconThemes : fallbackIconThemes).filter(name =>
+            !/-dms-[0-9a-f]{8}$/.test(name) && !name.endsWith("-DankFolders") && name !== "dux-icons");
+        if (iconPacks.generatorReady)
+            names.unshift("dux-icons");
+        if (iconThemePerMode)
+            names.push(iconThemeLight);
+        return mergeCurrentIntoList(names, iconThemeDark);
+    }
+    readonly property alias packs: iconPacks
+    property bool editLightIcons: SessionData.isLightMode
+    readonly property string editedIconTheme: iconThemePerMode && editLightIcons ? iconThemeLight : iconThemeDark
+
+    ThemeSyncIconPacks {
+        id: iconPacks
+
+        active: root.dux22Icons && root.currentTab === "icons" && root.visible
+        themeName: root.editedIconTheme
+        mode: (root.iconThemePerMode ? root.editLightIcons : SessionData.isLightMode) ? "light" : "dark"
+        generation: root.dux22Icons ? SettingsData.iconFolderState?.applied || "" : ""
+    }
     property string iconThemeValue: SettingsData.iconTheme || "System Default"
     property string requestedIconTheme: ""
     property bool requestedIconThemeLight: false
@@ -166,7 +187,7 @@ PluginSettings {
     readonly property bool iconThemePerMode: typeof SettingsData.iconThemePerMode !== "undefined" ? SettingsData.iconThemePerMode : false
     readonly property string iconThemeDark: typeof SettingsData.iconThemeDark !== "undefined" ? SettingsData.iconThemeDark : (SettingsData.iconTheme || "System Default")
     readonly property string iconThemeLight: typeof SettingsData.iconThemeLight !== "undefined" ? SettingsData.iconThemeLight : (SettingsData.iconTheme || "System Default")
-    readonly property bool pickedDuxIcons: dux22Icons && ((SettingsData.iconTheme || "") === "dux-icons" || (iconThemePerMode && (iconThemeDark === "dux-icons" || iconThemeLight === "dux-icons")))
+    readonly property bool pickedDuxIcons: dux22Icons && editedIconTheme === "dux-icons"
     readonly property bool iconThemeSupportsFolderColor: (SettingsData.iconTheme || "").replace(/-DankFolders$/, "").indexOf("Papirus") === 0
     readonly property bool iconThemeDarkSupportsFolderColor: iconThemeDark.replace(/-DankFolders$/, "").indexOf("Papirus") === 0
     readonly property bool iconThemeLightSupportsFolderColor: iconThemeLight.replace(/-DankFolders$/, "").indexOf("Papirus") === 0
@@ -782,7 +803,12 @@ PluginSettings {
 
     function selectIconTheme(value, lightMode) {
         const targetLight = lightMode === true;
+        editLightIcons = targetLight;
         const canonical = targetLight ? iconThemeLight : iconThemeDark;
+        if (value === "dux-icons" && !iconPacks.generatorReady) {
+            iconThemeSelectionStatus = "Install dux-icons and refresh the icon packs first.";
+            return;
+        }
         if (!value || value === canonical)
             return ;
 
@@ -932,7 +958,9 @@ PluginSettings {
         interval: 1200
         onTriggered: {
             const canonical = root.requestedIconThemeLight ? root.iconThemeLight : root.iconThemeDark;
-            if (canonical === root.requestedIconTheme) {
+            // The daemon may already have applied the selected Papirus accent.
+            const accented = root.requestedIconTheme.startsWith("Papirus") && canonical === root.requestedIconTheme + "-DankFolders";
+            if (canonical === root.requestedIconTheme || accented) {
                 root.iconThemeValue = canonical;
                 root.iconThemeSelectionStatus = "";
                 return ;
