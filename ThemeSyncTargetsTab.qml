@@ -46,24 +46,12 @@ Column {
             onToggled: value => SettingsData.set("matugenBrowserProfiles", value)
         }
 
-        DToggle {
+        StyledText {
             width: parent.width
-            visible: typeof SettingsData.matugenTemplateEquicord !== "undefined"
-            enabled: !!SettingsData.runDmsMatugenTemplates
-            text: "Equicord"
-            description: "Generate the Dux Matugen theme for Equicord."
-            checked: !!SettingsData.matugenTemplateEquicord
-            onToggled: value => SettingsData.set("matugenTemplateEquicord", value)
-        }
-
-        DToggle {
-            width: parent.width
-            visible: typeof SettingsData.matugenTemplateBetterDiscord !== "undefined"
-            enabled: !!SettingsData.runDmsMatugenTemplates
-            text: "BetterDiscord"
-            description: "Generate the Dux Matugen theme for BetterDiscord."
-            checked: !!SettingsData.matugenTemplateBetterDiscord
-            onToggled: value => SettingsData.set("matugenTemplateBetterDiscord", value)
+            text: "Dux manages its 25 built-in application templates (terminals, Discord clients such as Vencord/Vesktop/Equicord/BetterDiscord, Zed, VS Code, Neovim, Emacs, and Fcitx5) natively in App theming."
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+            wrapMode: Text.WordWrap
         }
 
         DButton {
@@ -91,7 +79,7 @@ Column {
     ToggleSetting {
         settingKey: "syncFlatpak"
         label: "Synchronize Flatpak applications"
-        description: "Sandboxed apps do not see every host theme file. Dark/light reaches them through the desktop portal. When on, the plugin exposes GTK 3 configuration and only the GTK 4 CSS color files—not GTK 4 settings.ini—plus theme directories, icons and the cursor. It removes the old GTK_THEME override: forcing that debugging variable can make GTK 4/libadwaita applications render with GTK 3 metrics, causing missing padding and overlapping controls."
+        description: "Sandboxed apps do not see host theme files by default. Dark/light and accent reach them through the desktop portal. When on, the plugin exposes GTK 3 configuration, clean GTK 4 CSS files (without settings.ini or GTK_THEME), KDE/Qt schemes (kdeglobals, color-schemes, Kvantum when active), Fontconfig aliases, icons and the cursor. Turning this off cleans ephemeral generated icon overrides so sandboxes do not break on later wallpaper changes."
         defaultValue: false
     }
 

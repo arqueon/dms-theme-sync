@@ -1,5 +1,13 @@
 # Change history
 
+## 0.22.0 — 2026-12-18
+
+- **Refocus the settings UI on "Dux commands, Theme Sync propagates":** removed ~20 internal Dux shell-chrome controls from **Appearance** (bar widget icon colors, Control Center editor layout and icon scale, settings window layout, scroll shadows, rounded screen corners, and internal shell surface roles) and the two isolated Discord toggles from **System & targets**, replacing them with direct links to Dux 2.2's native settings pages while keeping profile, mode, palette, typography, and icon inputs that feed downstream toolkits.
+- **Tighten Dux 2.2 / 2.2.1 integration:** resolve `logicalIconTheme` per active mode (`iconThemePerMode`) with explicit QML dependency tracking for `iconFolderState`; refresh `ToggleSetting` switches across all 6 tabs on Dux profile changes and snapshot restores; filter generated `*-dms-<hash>` names out of `discoveredIconThemes`; snap cursor sizes to the pack's nominal Xcursor sizes (`dms icon-theme list`); respect `SettingsData.syncModeWithPortal` and light-mode `'default'` on the portal; back up `org.gnome.desktop.interface accent-color`; note built-in `dux-icons` on Dux 2.2.1+; and warn when Dux 2.2 `matugenSurfaceTint` and plugin `appSurfaceTint` double-tint surfaces.
+- **Bridge GTK 3 and `Breeze` / `Breeze-Dark` to live Matugen colors:** generate `~/.config/gtk-{3,4}.0/dms-theme-sync-gtk.css` mapping GTK 3 `@theme_*` and `breeze-gtk` `*_breeze` color variables to live `@window_*` / `@view_*` / `@accent_*` roles, retire frozen `kde-gtk-config` `colors.css` imports, and audit mismatched `gtk-{3,4}.0/assets` symlinks and stale Plasma `colorreload-gtk-module` entries in `reconcile`.
+- **Complete `kdeglobals` sync and Qt 6 ABI / `qtengine` diagnostics:** refresh `[WM]` titlebar colors alongside `[Colors:*]` and `[ColorEffects:*]`, strip stale `ColorSchemeHash` entries, unpin `[UiSettings] ColorScheme=Dank*` inside `kdeglobals` (written by Dux 2.2 `scripts/qt.sh`) as well as per-app `*rc` files, synchronize `[KDE] widgetStyle`, detect `libqt6ct.so` vs `libQt6Core.so.6` ABI mismatches via `qtplugininfo`, and verify `qtengine/config.json` in `reconcile`.
+- **Expand and sanitize Flatpak synchronization:** expose read-only `xdg-config/kdeglobals`, `xdg-data/color-schemes`, `xdg-config/fontconfig`, and `xdg-config/Kvantum` (when active) to Qt/KDE Flatpaks; prune stale GTK 4 CSS mounts (`colors.css`, disabled surface overrides) and empty `GTK_THEME=` lines; and remove ephemeral `ICON_THEME=*-dms-<hash>` overrides when `syncFlatpak` is turned off.
+
 ## 0.21.1 — 2026-12-18
 
 - Sync a locally built `dux-icons` theme to GTK, Qt, KDE and XSettings on Dux 2.0 and 2.1. On Dux 2.2, keep waiting for its generated theme even if a standalone copy exists.

@@ -1489,7 +1489,7 @@ grep -Fq 'reconcile: qtengine config preserved unchanged' <<<"$bad_qtengine_out"
     || { printf 'Malformed qtengine JSON was not reported by reconcile\n' >&2; exit 1; }
 rm -rf -- "$XDG_CONFIG_HOME/qtengine"
 
-# Invalid --opentype-weight rejected with exit code 2
+# Invalid --opentype-weight and --sync-mode-with-portal rejected with exit code 2
 for bad_otw in 50 950 bogus; do
     rc=0
     env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
@@ -1497,5 +1497,163 @@ for bad_otw in 50 950 bogus; do
         --backup-enabled false --no-runtime --opentype-weight "$bad_otw" >/dev/null 2>&1 || rc=$?
     [[ $rc -eq 2 ]] || { printf 'Expected exit 2 for --opentype-weight %s, got %s\n' "$bad_otw" "$rc" >&2; exit 1; }
 done
+rc=0
+env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+    --compositor generic --qt-platform-theme preserve --qt-style preserve \
+    --backup-enabled false --no-runtime --sync-mode-with-portal maybe >/dev/null 2>&1 || rc=$?
+[[ $rc -eq 2 ]] || { printf 'Expected exit 2 for --sync-mode-with-portal maybe, got %s\n' "$rc" >&2; exit 1; }
+
+# --- v0.22.0: GTK3/Breeze bridge CSS, GTK residue diagnostics, complete kdeglobals,
+#              qt6ct ABI detection, syncModeWithPortal, and Flatpak Qt/KDE/cleanup ---
+
+# 1. GTK bridge CSS retires frozen kde-gtk-config colors.css (*_breeze) while
+#    mapping *_breeze & @theme_* to live roles, and cleans up when Matugen is off.
+mkdir -p "$XDG_DATA_HOME/themes/Breeze-Dark" "$XDG_DATA_HOME/themes/Matcha-dark-aliz/gtk-4.0/assets"
+printf '@define-color theme_bg_color_breeze #021d24;\n@define-color theme_selected_bg_color_breeze #78e3ff;\n' \
+    > "$XDG_CONFIG_HOME/gtk-4.0/colors.css"
+cp "$XDG_CONFIG_HOME/gtk-4.0/colors.css" "$XDG_CONFIG_HOME/gtk-3.0/colors.css"
+printf '@import url("dank-colors.css");\n@import '\''colors.css'\'';\n' > "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
+cp "$XDG_CONFIG_HOME/gtk-4.0/gtk.css" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css"
+ln -sfn "$XDG_DATA_HOME/themes/Matcha-dark-aliz/gtk-4.0/assets" "$XDG_CONFIG_HOME/gtk-4.0/assets"
+printf '[Settings]\ngtk-theme-name=Breeze-Dark\ngtk-modules=colorreload-gtk-module:window-decorations-gtk-module\ngtk-application-prefer-dark-theme=false\n' \
+    > "$XDG_CONFIG_HOME/gtk-3.0/settings.ini"
+
+cat > "$XDG_DATA_HOME/color-schemes/DankMatugenDark.colors" <<'EOF'
+[General]
+ColorScheme=DankMatugenDark
+Name=DankMatugenDark
+
+[Colors:View]
+BackgroundNormal=20,10,8
+BackgroundAlternate=28,14,11
+
+[Colors:Window]
+BackgroundNormal=34,17,14
+BackgroundAlternate=44,22,18
+
+[Colors:Button]
+BackgroundNormal=44,22,18
+BackgroundAlternate=54,27,22
+
+[Colors:Tooltip]
+BackgroundNormal=54,27,22
+BackgroundAlternate=44,22,18
+
+[WM]
+activeBackground=34,17,14
+inactiveBackground=20,10,8
+EOF
+cat > "$XDG_CONFIG_HOME/kdeglobals" <<'EOF'
+[General]
+ColorScheme=DankMatugen
+ColorSchemeHash=stale-plasma-hash-12345
+
+[KDE]
+widgetStyle=Fusion
+
+[UiSettings]
+ColorScheme=DankMatugen
+
+[WM]
+activeBackground=10,21,26
+inactiveBackground=10,21,26
+EOF
+
+bridge_out=$(env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+    --compositor generic --mode dark --sync-mode-with-portal false \
+    --gtk-theme-dark Breeze-Dark --qt-platform-theme qtct --qt-style Breeze \
+    --qt-sync-mode manual --apply-matugen-colors true --uniform-list-bg true \
+    --sync-kde true --sync-xsettingsd false --backup-enabled false --no-runtime 2>&1)
+
+for gdir in "$XDG_CONFIG_HOME/gtk-3.0" "$XDG_CONFIG_HOME/gtk-4.0"; do
+    [[ ! -e $gdir/colors.css ]] || { printf 'Frozen kde-gtk-config colors.css survived in %s\n' "$gdir" >&2; exit 1; }
+    [[ -f $gdir/dms-theme-sync-gtk.css ]] || { printf 'Missing %s/dms-theme-sync-gtk.css\n' "$gdir" >&2; exit 1; }
+    grep -Fq '@define-color theme_bg_color_breeze @window_bg_color;' "$gdir/dms-theme-sync-gtk.css"
+    grep -Fq '@define-color theme_selected_bg_color @accent_bg_color;' "$gdir/dms-theme-sync-gtk.css"
+    ! grep -Fq "'colors.css'" "$gdir/gtk.css" || { printf 'Stale colors.css import survived in %s/gtk.css\n' "$gdir" >&2; exit 1; }
+    grep -Fq '@import url("dms-theme-sync-gtk.css");' "$gdir/gtk.css"
+done
+
+# --sync-mode-with-portal false must leave gtk-application-prefer-dark-theme untouched
+grep -Fxq 'gtk-application-prefer-dark-theme=false' "$XDG_CONFIG_HOME/gtk-3.0/settings.ini" \
+    || { printf 'sync-mode-with-portal=false still overwrote gtk-application-prefer-dark-theme\n' >&2; exit 1; }
+
+# GTK residue diagnostics in reconcile: mismatched gtk-4.0/assets and colorreload-gtk-module
+grep -Fq "assets points to 'Matcha-dark-aliz' while active GTK theme is 'Breeze-Dark'" <<<"$bridge_out" \
+    || { printf 'Mismatched gtk-4.0/assets symlink was not reported:\n%s\n' "$bridge_out" >&2; exit 1; }
+grep -Fq 'colorreload-gtk-module' <<<"$bridge_out" \
+    || { printf 'Stale colorreload-gtk-module was not reported:\n%s\n' "$bridge_out" >&2; exit 1; }
+rm -f "$XDG_CONFIG_HOME/gtk-4.0/assets"
+
+# Complete kdeglobals sync: [WM] updated, ColorSchemeHash stripped, [UiSettings] ColorScheme=Dank* unpinned, [KDE] widgetStyle=Breeze
+assert_line "$XDG_CONFIG_HOME/kdeglobals" 'activeBackground=34,17,14'
+assert_line "$XDG_CONFIG_HOME/kdeglobals" 'widgetStyle=Breeze'
+! grep -Fq 'ColorSchemeHash=' "$XDG_CONFIG_HOME/kdeglobals" \
+    || { printf 'Stale ColorSchemeHash survived in kdeglobals\n' >&2; exit 1; }
+awk '/^\[/{u=($0=="[UiSettings]")} u && /^ColorScheme=Dank/{exit 1}' "$XDG_CONFIG_HOME/kdeglobals" \
+    || { printf 'Pinned [UiSettings] ColorScheme=Dank* survived in kdeglobals\n' >&2; exit 1; }
+
+# Disabling Matugen colors cleanly removes dms-theme-sync-gtk.css and its import
+env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+    --compositor generic --mode dark --gtk-theme-dark Breeze-Dark \
+    --qt-platform-theme qtct --qt-style Breeze --qt-sync-mode manual \
+    --apply-matugen-colors false --sync-kde false --sync-xsettingsd false \
+    --backup-enabled false --no-runtime >/dev/null
+[[ ! -e $XDG_CONFIG_HOME/gtk-4.0/dms-theme-sync-gtk.css ]] \
+    || { printf 'dms-theme-sync-gtk.css survived --apply-matugen-colors false\n' >&2; exit 1; }
+! grep -Fq 'dms-theme-sync-gtk.css' "$XDG_CONFIG_HOME/gtk-4.0/gtk.css" \
+    || { printf 'dms-theme-sync-gtk.css import survived --apply-matugen-colors false\n' >&2; exit 1; }
+
+# 2. qt6ct ABI mismatch detection via --probe-qt, auto route fallback, and reconcile
+abi_probe=$(DMS_THEME_SYNC_QT6CT_ABI_MISMATCH="6.11!=6.12" \
+    env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+    --mode dark --gtk-theme-dark NoPair-Dark --qt-sync-mode auto --probe-qt)
+grep -Fxq 'qt6ct-loadable=no' <<<"$abi_probe" \
+    || { printf 'ABI mismatch missing qt6ct-loadable=no:\n%s\n' "$abi_probe" >&2; exit 1; }
+grep -Fxq 'qt6ct-abi=6.11!=6.12' <<<"$abi_probe" \
+    || { printf 'ABI mismatch missing qt6ct-abi=6.11!=6.12:\n%s\n' "$abi_probe" >&2; exit 1; }
+
+abi_reconcile=$(DMS_THEME_SYNC_QT6CT_ABI_MISMATCH="6.11!=6.12" \
+    env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+    --compositor generic --mode dark --gtk-theme-dark Breeze-Dark \
+    --qt-platform-theme qtct --qt-style Breeze --qt-sync-mode manual \
+    --apply-matugen-colors false --sync-kde false --sync-xsettingsd false \
+    --backup-enabled false --no-runtime 2>&1)
+grep -Fq 'reconcile: libqt6ct.so ABI mismatch (6.11!=6.12)' <<<"$abi_reconcile" \
+    || { printf 'ABI mismatch was not reported in reconcile:\n%s\n' "$abi_reconcile" >&2; exit 1; }
+
+# 3. Flatpak Qt/KDE/Fontconfig mounts, stale colors.css removal, and ephemeral ICON_THEME cleanup
+if command -v flatpak >/dev/null 2>&1; then
+    fp_dry=$(env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+        --compositor generic --mode dark --gtk-theme-dark Breeze-Dark \
+        --icon-theme Adwaita --cursor-theme Breeze --cursor-size 24 \
+        --qt-platform-theme qtct --qt-style kvantum --qt-sync-mode manual \
+        --apply-matugen-colors true --sync-flatpak true --sync-kde false \
+        --sync-xsettingsd false --backup-enabled false --dry-run 2>&1)
+    for expected_fp in \
+        '--filesystem=xdg-config/kdeglobals:ro' \
+        '--filesystem=xdg-data/color-schemes:ro' \
+        '--filesystem=xdg-config/fontconfig:ro' \
+        '--filesystem=xdg-config/Kvantum:ro' \
+        '--nofilesystem=xdg-config/gtk-4.0/colors.css'; do
+        grep -Fq -- "$expected_fp" <<<"$fp_dry" \
+            || { printf 'Missing %s in Flatpak dry-run:\n%s\n' "$expected_fp" "$fp_dry" >&2; exit 1; }
+    done
+
+    fp_ephemeral_bin="$TMP/fake-flatpak-ephemeral"
+    mkdir -p "$fp_ephemeral_bin"
+    printf '%s\n' \
+        '#!/bin/sh' \
+        'if [ "$1" = override ] && [ "$2" = --user ] && [ "$3" = --show ]; then' \
+        '  printf "[Context]\nfilesystems=xdg-config/gtk-3.0:ro;\n\n[Environment]\nICON_THEME=dux-icons-dms-7e4a35e5\n"' \
+        'fi' > "$fp_ephemeral_bin/flatpak"
+    chmod +x "$fp_ephemeral_bin/flatpak"
+    fp_off_out=$(PATH="$fp_ephemeral_bin:$PATH" env -u NIRI_SOCKET "$ROOT/scripts/apply-theme.sh" \
+        --compositor generic --mode dark --icon-theme Adwaita --cursor-theme Breeze \
+        --sync-flatpak false --sync-kde false --sync-xsettingsd false \
+        --backup-enabled false --dry-run 2>&1)
+    grep -Fq -- '--unset-env=ICON_THEME' <<<"$fp_off_out" \
+        || { printf 'Ephemeral Dux Icons Flatpak override was not cleaned on disable:\n%s\n' "$fp_off_out" >&2; exit 1; }
+fi
 
 printf 'helper tests: ok\n'

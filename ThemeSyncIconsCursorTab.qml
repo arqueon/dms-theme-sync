@@ -125,7 +125,7 @@ Column {
         StyledText {
             width: parent.width
             visible: root.dux22Icons && !!root.packs.generator && !root.packs.generatorReady
-            text: root.packs.generator?.code === "no-generator" ? "Dux Icons needs the optional dux-icons command. Install it and refresh packs. Your existing themes still work." : (root.packs.generator?.reason || "")
+            text: root.packs.generator?.code === "no-generator" ? "On Dux 2.2.0, Dux Icons needs the optional dux-icons command (Dux 2.2.1+ includes it built in). Install dux-icons or upgrade Dux, then refresh packs." : (root.packs.generator?.reason || "")
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
@@ -383,6 +383,11 @@ Column {
     }
 
     Column {
+        id: cursorSizeBox
+
+        readonly property string effectiveCursorPack: (SettingsData.cursorSettings?.theme === "System Default" ? SettingsData.systemDefaultCursorTheme : SettingsData.cursorSettings?.theme) || ""
+        readonly property var nominalSizes: root.packs.cursorSizes(effectiveCursorPack)
+
         width: parent.width
         spacing: Theme.spacingS
 
@@ -408,7 +413,9 @@ Column {
                 tooltipText: "Reset to default (24 px)"
                 onClicked: {
                     cursorSizeSlider.value = 24;
-                    SettingsData.setCursorSize(24);
+                    const snapped = root.packs.nearestCursorSize(cursorSizeBox.nominalSizes, 24);
+                    cursorSizeSlider.value = snapped;
+                    SettingsData.setCursorSize(snapped);
                 }
             }
 
@@ -416,23 +423,44 @@ Column {
 
         StyledText {
             width: parent.width
-            text: "Updates the canonical Dux cursor size"
+            text: cursorSizeBox.nominalSizes.length > 0 ? ("Updates the canonical Dux cursor size. Nominal sizes in this pack: " + cursorSizeBox.nominalSizes.join(", ") + " px (snaps to the nearest size, matching Dux).") : "Updates the canonical Dux cursor size"
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
+        }
+
+        DButtonGroup {
+            width: parent.width
+            visible: cursorSizeBox.nominalSizes.length > 1 && cursorSizeBox.nominalSizes.length <= 8
+            fillWidth: true
+            arrowKeysSelect: false
+            model: cursorSizeBox.nominalSizes.map(s => s + " px")
+            currentIndex: cursorSizeBox.nominalSizes.indexOf(root.packs.nearestCursorSize(cursorSizeBox.nominalSizes, (SettingsData.cursorSettings && SettingsData.cursorSettings.size) || 24))
+            selectionMode: "single"
+            onSelectionChanged: function(index, selected) {
+                if (!selected || index < 0 || index >= cursorSizeBox.nominalSizes.length)
+                    return;
+                const chosen = cursorSizeBox.nominalSizes[index];
+                cursorSizeSlider.value = chosen;
+                if (chosen !== SettingsData.cursorSettings?.size)
+                    SettingsData.setCursorSize(chosen);
+            }
         }
 
         DSlider {
             id: cursorSizeSlider
 
             width: parent.width
-            minimum: 12
-            maximum: 64
+            minimum: cursorSizeBox.nominalSizes.length > 0 ? Math.min(12, cursorSizeBox.nominalSizes[0]) : 12
+            maximum: cursorSizeBox.nominalSizes.length > 0 ? Math.max(64, cursorSizeBox.nominalSizes[cursorSizeBox.nominalSizes.length - 1]) : 64
             unit: " px"
             wheelEnabled: false
             value: (SettingsData.cursorSettings && SettingsData.cursorSettings.size) || 24
             onSliderDragFinished: function(finalValue) {
-                SettingsData.setCursorSize(finalValue);
+                const snapped = root.packs.nearestCursorSize(cursorSizeBox.nominalSizes, finalValue);
+                if (snapped !== finalValue)
+                    cursorSizeSlider.value = snapped;
+                SettingsData.setCursorSize(snapped);
             }
         }
 

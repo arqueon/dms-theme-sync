@@ -56,13 +56,12 @@ Named snapshots are pinned: they are neither counted nor deleted by normal
 rotation. Restoring disables auto-apply first so the recovered state is not
 immediately overwritten.
 
-Dux also creates `~/.Xresources.backup<TIMESTAMP>` before changing cursor
-resources. These are separate from Theme Sync snapshots. While the plugin is
-loaded, it retains the same configured number of these copies (default 10),
-checking shortly after startup and every minute. This maintenance also runs
-when auto-apply or snapshot creation is disabled, because cursor changes made
-in Dux can still create copies. A new copy can temporarily exceed the limit
-until the next pass. Disabling the plugin stops this maintenance.
+Pre-2.2 Dux releases created `~/.Xresources.backup<TIMESTAMP>` before changing
+cursor resources (Dux 2.2+ maintains a single `~/.Xresources.bak` natively).
+These are separate from Theme Sync snapshots. On pre-2.2 shells, the plugin
+retains the configured number of timestamped copies (default 10) after cursor
+changes through a one-shot debounce, even when auto-apply or snapshot creation
+is disabled. Disabling the plugin stops this maintenance.
 
 Only regular files directly in the home directory with the exact
 `.Xresources.backup` prefix and a numeric Unix timestamp of at least ten digits
@@ -106,6 +105,11 @@ session files; it does not replace those files wholesale. Depending on enabled
 options, it may also create:
 
 - `~/.config/fontconfig/conf.d/99-dms-theme-sync.conf`
+- `~/.config/gtk-3.0/dms-theme-sync-gtk.css` and
+  `~/.config/gtk-4.0/dms-theme-sync-gtk.css` (bridging Dux Matugen / OKLab
+  surface roles into GTK 3 `@theme_*` and `breeze-gtk` `*_breeze` variables when
+  Matugen colors are active, while retiring frozen `kde-gtk-config` `colors.css`
+  exports)
 - `~/.config/gtk-3.0/dms-theme-sync-surfaces.css` and
   `~/.config/gtk-4.0/dms-theme-sync-surfaces.css` (imported in `gtk.css` right
   after `dank-colors.css` when **App backgrounds** adjustments are active)
@@ -118,8 +122,8 @@ options, it may also create:
 - an equalized View alternate inside Dux's `DankMatugen*.colors` exports
   (while **Uniform list backgrounds** is on; Dux's next regeneration restores
   the original values once the option is off)
-- removal of pinned `ColorScheme=Dank*` lines in per-app `~/.config/*rc` files
-  when `syncKde` is enabled
+- removal of pinned `[UiSettings] ColorScheme=Dank*` lines in per-app
+  `~/.config/*rc` files and `kdeglobals` when `syncKde` is enabled
 - `~/.config/Kvantum/DankMatugen/`
 - a marked `~/.config/Kvantum/<paired-theme>/` shadow for uniform Dolphin lists
 - `~/.config/environment.d/90-dms-theme-sync.conf`

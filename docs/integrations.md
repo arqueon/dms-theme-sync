@@ -8,19 +8,14 @@ Dux handles built-in templates such as Zed. The [desktop-assets catalogue](https
 
 ## Flatpak
 
-Sandboxed applications do not see every host theme file. **Synchronize Flatpak applications** grants read-only access to the relevant GTK and theme directories and
+Sandboxed applications do not see host theme files by default. **Synchronize Flatpak applications** grants read-only access to GTK, KDE/Qt and font configuration directories (`xdg-config/gtk-3.0:ro`, managed GTK 4 CSS files, `xdg-config/kdeglobals:ro`, `xdg-data/color-schemes:ro`, `xdg-config/fontconfig:ro`, `xdg-config/Kvantum:ro` when Kvantum is active, plus theme and icon roots) and
 creates user-level overrides for `ICON_THEME` and `XCURSOR_THEME`. Light/dark
-mode continues to come from the desktop portal. The plugin deliberately unsets
-`GTK_THEME`: GTK treats it as a debugging override, and using a GTK 3 theme
+mode and portal `accent-color` continue to come from the desktop portal. The plugin deliberately unsets
+`GTK_THEME` (and strips any residual empty `GTK_THEME=` assignment): GTK treats it as a debugging override, and using a GTK 3 theme
 there can break the spacing and controls of GTK 4/libadwaita applications.
-GTK 4 receives only the host CSS files (including the Matugen color import),
-not `settings.ini`; libadwaita therefore keeps its own widget metrics and style
-manager while still receiving the generated palette.
+GTK 4 receives only the active host CSS files (`dank-colors.css`, `gtk.css`, `dms-theme-sync-gtk.css`, and `dms-theme-sync-surfaces.css` while custom surfaces are enabled), automatically revoking stale mounts such as retired `colors.css` or disabled surface files, and never exposing `gtk-4.0/settings.ini`.
 
-Upgrading also removes the legacy global `GTK_THEME` value written by older
-plugin versions. If Flatpak synchronization is already off, the migration runs
-only when the remaining override has the plugin's GTK/icon signature; unrelated
-user overrides are left intact.
+Turning **Synchronize Flatpak applications** off also cleans any ephemeral generated `ICON_THEME=*-dms-<hash>` override so Flatpak apps do not point at a pruned directory after subsequent wallpaper changes, while unrelated user overrides are left intact.
 
 The settings page also has a read-only per-application diagnostic. It lists
 Flatpak applications that still carry their own non-empty `GTK_THEME` override,

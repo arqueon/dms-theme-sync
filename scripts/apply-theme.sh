@@ -12,6 +12,7 @@ ICON_THEME="System Default"
 CURSOR_THEME="System Default"
 CURSOR_SIZE=24
 MODE="dark"
+SYNC_MODE_WITH_PORTAL=true
 GTK_THEME_LIGHT="auto"
 GTK_THEME_DARK="auto"
 QT_PLATFORM_THEME="preserve"
@@ -58,6 +59,7 @@ while (( $# )); do
         --cursor-theme) CURSOR_THEME=${2:?}; shift 2 ;;
         --cursor-size) CURSOR_SIZE=${2:?}; shift 2 ;;
         --mode) MODE=${2:?}; shift 2 ;;
+        --sync-mode-with-portal) SYNC_MODE_WITH_PORTAL=${2:?}; shift 2 ;;
         --gtk-theme-light) GTK_THEME_LIGHT=${2:?}; shift 2 ;;
         --gtk-theme-dark) GTK_THEME_DARK=${2:?}; shift 2 ;;
         --qt-platform-theme) QT_PLATFORM_THEME=${2:?}; shift 2 ;;
@@ -403,6 +405,7 @@ compute_app_surfaces() {
 }
 
 case "$MODE" in light|dark) ;; *) printf 'Invalid mode: %s\n' "$MODE" >&2; exit 2 ;; esac
+case "$SYNC_MODE_WITH_PORTAL" in true|false) ;; *) printf 'Invalid sync-mode-with-portal: %s\n' "$SYNC_MODE_WITH_PORTAL" >&2; exit 2 ;; esac
 # Any platform-theme plugin name Qt can load is allowed (gtk3, kde, qt6ct,
 # xdgdesktopportal, …); "qtct" and "preserve" are ours. The value is written into
 # environment.d and into niri/Hyprland config, so restrict it to a charset that
@@ -534,6 +537,7 @@ native_pair_missing_for_gtk() {
 # libKF6ColorScheme NEEDED entry there; grepping for that string tells the two
 # apart without executing anything (ldd runs the loader; grep does not).
 QT6CT_COMMON_DIRS=${DMS_THEME_SYNC_QT6CT_DIRS:-"/usr/lib /usr/lib64"}
+QT6_PLATFORMTHEME_DIRS=${DMS_THEME_SYNC_QT6_PLUGIN_DIRS:-"/usr/lib/qt6/plugins/platformthemes /usr/lib64/qt6/plugins/platformthemes"}
 qt6ct_kde_installed() {
     local d f
     # Deliberate word list, same as above.
@@ -544,6 +548,59 @@ qt6ct_kde_installed() {
         done
     done
     return 1
+}
+
+# Detect when libqt6ct.so was built against an older/newer Qt 6 minor release
+# than the active libQt6Core.so.6 (e.g. Qt 6.11 -> 6.12 upgrade). Qt's
+# QPluginLoader rejects private-QPA platformtheme plugins on any major.minor
+# mismatch, dropping Qt 6 apps silently to hicolor icons and Fusion.
+qt6ct_abi_mismatch() {
+    if [[ -n ${DMS_THEME_SYNC_QT6CT_ABI_MISMATCH:-} ]]; then
+        [[ $DMS_THEME_SYNC_QT6CT_ABI_MISMATCH == none ]] && return 1
+        printf '%s' "$DMS_THEME_SYNC_QT6CT_ABI_MISMATCH"
+        return 0
+    fi
+    # Synthetic unit tests override DMS_THEME_SYNC_QT6CT_DIRS without a real
+    # libqt6ct.so plugin; only inspect real host binaries unless plugin dirs
+    # are explicitly supplied too.
+    if [[ -n ${DMS_THEME_SYNC_QT6CT_DIRS:-} && -z ${DMS_THEME_SYNC_QT6_PLUGIN_DIRS:-} ]]; then
+        return 1
+    fi
+    local d plugin_so="" qpi="" p_ver="" r_ver="" core_so core_real
+    # shellcheck disable=SC2086
+    for d in $QT6_PLATFORMTHEME_DIRS; do
+        if [[ -f "$d/libqt6ct.so" ]]; then
+            plugin_so="$d/libqt6ct.so"
+            break
+        fi
+    done
+    [[ -n $plugin_so ]] || return 1
+    for cand in "$(command -v qtplugininfo6 2>/dev/null || true)" \
+                /usr/lib/qt6/bin/qtplugininfo /usr/lib64/qt6/bin/qtplugininfo \
+                "$(command -v qtplugininfo 2>/dev/null || true)"; do
+        [[ -n $cand && -x $cand ]] && { qpi=$cand; break; }
+    done
+    [[ -n $qpi ]] || return 1
+    p_ver=$("$qpi" "$plugin_so" 2>/dev/null | sed -n 's/.*Qt \([0-9]\+\.[0-9]\+\)\..*/\1/p' | head -n 1)
+    [[ -n $p_ver ]] || return 1
+    # shellcheck disable=SC2086
+    for d in $QT6CT_COMMON_DIRS; do
+        core_so="$d/libQt6Core.so.6"
+        [[ -e $core_so ]] || continue
+        core_real=$(realpath "$core_so" 2>/dev/null || true)
+        r_ver=$(sed -n 's/.*libQt6Core\.so\.\([0-9]\+\.[0-9]\+\)\..*/\1/p' <<<"$core_real")
+        [[ -n $r_ver ]] && break
+    done
+    if [[ -z $r_ver ]]; then
+        for cand in "$(command -v qtdiag6 2>/dev/null || true)" /usr/lib/qt6/bin/qtdiag /usr/lib64/qt6/bin/qtdiag; do
+            [[ -n $cand && -x $cand ]] || continue
+            r_ver=$(QT_QPA_PLATFORM=offscreen "$cand" 2>/dev/null | sed -n 's/^Qt \([0-9]\+\.[0-9]\+\)\..*/\1/p' | head -n 1)
+            [[ -n $r_ver ]] && break
+        done
+    fi
+    [[ -n $r_ver && $p_ver != "$r_ver" ]] || return 1
+    printf '%s!=%s' "$p_ver" "$r_ver"
+    return 0
 }
 
 # Kvantum themes are directories holding <name>.kvconfig — but a folder may
@@ -777,7 +834,11 @@ resolve_qt_sync_mode() {
                 fi
             fi
             if qt6ct_kde_installed; then
-                apply_qt_sync_route kcolorscheme; return
+                if abi_err=$(qt6ct_abi_mismatch); then
+                    log "qt-sync: libqt6ct.so ABI mismatch ($abi_err); falling back to gtk3 until qt6ct-kde is rebuilt"
+                else
+                    apply_qt_sync_route kcolorscheme; return
+                fi
             fi
             apply_qt_sync_route gtk3
             ;;
@@ -807,6 +868,12 @@ fi
 # and leave before anything is written or snapshotted.
 if [[ $PROBE_QT == true ]]; then
     printf 'qt6ct=%s\n' "$(qt6ct_kde_installed && printf kde || printf vanilla)"
+    if probe_abi=$(qt6ct_abi_mismatch); then
+        printf 'qt6ct-loadable=no\n'
+        printf 'qt6ct-abi=%s\n' "$probe_abi"
+    else
+        printf 'qt6ct-loadable=yes\n'
+    fi
     printf 'kvantum=%s\n' "$(kvantum_style_plugin_installed && printf yes || printf no)"
     probe_gtk=${GTK_THEME:-$(current_gtk_theme)}
     printf 'gtk=%s\n' "$probe_gtk"
@@ -1227,7 +1294,9 @@ for gtk_version in 3.0 4.0; do
     [[ -n $CURSOR_THEME ]] && update_ini "$gtk_settings" Settings gtk-cursor-theme-name "$CURSOR_THEME"
     update_ini "$gtk_settings" Settings gtk-cursor-theme-size "$CURSOR_SIZE"
     update_ini "$gtk_settings" Settings gtk-font-name "$FONT $FONT_SIZE"
-    update_ini "$gtk_settings" Settings gtk-application-prefer-dark-theme "$([[ $MODE == dark ]] && printf true || printf false)"
+    if [[ $SYNC_MODE_WITH_PORTAL == true ]]; then
+        update_ini "$gtk_settings" Settings gtk-application-prefer-dark-theme "$([[ $MODE == dark ]] && printf true || printf false)"
+    fi
 done
 
 ensure_matugen_css_import() {
@@ -1351,6 +1420,184 @@ fi
 sync_gtk_surface_css "$XDG_CONFIG_HOME/gtk-3.0"
 sync_gtk_surface_css "$XDG_CONFIG_HOME/gtk-4.0"
 
+# Dux's dank-colors.css defines libadwaita/GTK 4 variables (@window_bg_color,
+# @view_bg_color, @accent_bg_color, ...), whereas GTK 3 themes and breeze-gtk
+# read @theme_* and *_breeze variables (and an old kde-gtk-config colors.css at
+# the bottom of gtk.css can freeze Breeze-Dark on a stale Plasma palette). Map
+# both variable families to the live @window_*/@view_*/@accent_* roles so GTK 3,
+# Breeze-GTK, and Qt Breeze stay in chromatic parity automatically.
+sync_gtk_bridge_css() {
+    local gtk_dir=$1 colors_file css_file bridge_file stale_kde_colors tmp
+    colors_file="$gtk_dir/dank-colors.css"
+    css_file="$gtk_dir/gtk.css"
+    bridge_file="$gtk_dir/dms-theme-sync-gtk.css"
+    stale_kde_colors="$gtk_dir/colors.css"
+
+    if [[ $APPLY_MATUGEN_COLORS != true || ! -f $colors_file ]]; then
+        if $DRY_RUN; then
+            [[ -f $bridge_file ]] && log "DRY-RUN: remove $bridge_file"
+            return
+        fi
+        if [[ -f $css_file ]] && ! [[ -L $css_file && $css_file -ef $colors_file ]] \
+           && grep -Fq 'dms-theme-sync-gtk.css' "$css_file"; then
+            tmp="$css_file.tmp.$$"
+            grep -Fv 'dms-theme-sync-gtk.css' "$css_file" > "$tmp" || true
+            commit_staged_file "$tmp" "$css_file"
+        fi
+        rm -f "$bridge_file"
+        return
+    fi
+
+    if $DRY_RUN; then
+        log "DRY-RUN: write $bridge_file and ensure import in $css_file"
+        return
+    fi
+    if [[ -L $css_file && $css_file -ef $colors_file ]]; then
+        return
+    fi
+
+    mkdir -p "$gtk_dir"
+    # Retire frozen kde-gtk-config colors.css exports (identified by *_breeze
+    # definitions) so their @import 'colors.css'; cannot override live palettes.
+    local drop_kde_colors_import=false
+    if [[ -f $stale_kde_colors ]] && grep -Fq '_breeze ' "$stale_kde_colors" 2>/dev/null; then
+        rm -f "$stale_kde_colors"
+        drop_kde_colors_import=true
+    elif [[ ! -e $stale_kde_colors ]]; then
+        drop_kde_colors_import=true
+    fi
+
+    tmp="$bridge_file.tmp.$$"
+    cat > "$tmp" <<'EOF'
+/* AUTO-GENERATED BY dmsThemeSync — DO NOT EDIT */
+/* Bridges Dux Matugen / OKLab surface roles into GTK 3 @theme_* and breeze-gtk *_breeze variables */
+@define-color theme_fg_color_breeze @window_fg_color;
+@define-color theme_text_color_breeze @view_fg_color;
+@define-color theme_bg_color_breeze @window_bg_color;
+@define-color theme_base_color_breeze @view_bg_color;
+@define-color content_view_bg_breeze @view_bg_color;
+@define-color theme_view_hover_decoration_color_breeze @accent_bg_color;
+@define-color theme_hovering_selected_bg_color_breeze @accent_bg_color;
+@define-color theme_selected_bg_color_breeze @accent_bg_color;
+@define-color theme_selected_fg_color_breeze @accent_fg_color;
+@define-color theme_view_active_decoration_color_breeze @accent_bg_color;
+@define-color insensitive_selected_bg_color_breeze alpha(@accent_bg_color, 0.35);
+@define-color insensitive_bg_color_breeze mix(@window_bg_color, @view_bg_color, 0.5);
+@define-color insensitive_fg_color_breeze alpha(@window_fg_color, 0.38);
+@define-color insensitive_base_color_breeze alpha(@view_bg_color, 0.7);
+@define-color insensitive_base_fg_color_breeze alpha(@view_fg_color, 0.38);
+@define-color insensitive_selected_fg_color_breeze alpha(@accent_fg_color, 0.5);
+@define-color theme_unfocused_fg_color_breeze @window_fg_color;
+@define-color theme_unfocused_text_color_breeze @view_fg_color;
+@define-color theme_unfocused_bg_color_breeze @window_bg_color;
+@define-color theme_unfocused_base_color_breeze @view_bg_color;
+@define-color theme_unfocused_selected_bg_color_alt_breeze alpha(@accent_bg_color, 0.5);
+@define-color theme_unfocused_selected_bg_color_breeze alpha(@accent_bg_color, 0.5);
+@define-color theme_unfocused_selected_fg_color_breeze @accent_fg_color;
+@define-color insensitive_unfocused_selected_bg_color_breeze alpha(@accent_bg_color, 0.35);
+@define-color insensitive_unfocused_fg_color_breeze alpha(@window_fg_color, 0.38);
+@define-color insensitive_unfocused_bg_color_breeze mix(@window_bg_color, @view_bg_color, 0.5);
+@define-color insensitive_unfocused_selected_fg_color_breeze alpha(@window_fg_color, 0.38);
+@define-color theme_unfocused_view_text_color_breeze alpha(@view_fg_color, 0.38);
+@define-color theme_unfocused_view_bg_color_breeze @view_bg_color;
+@define-color borders_breeze mix(@window_bg_color, @window_fg_color, 0.18);
+@define-color unfocused_borders_breeze mix(@window_bg_color, @window_fg_color, 0.15);
+@define-color insensitive_borders_breeze alpha(@window_fg_color, 0.10);
+@define-color unfocused_insensitive_borders_breeze alpha(@window_fg_color, 0.10);
+@define-color theme_button_background_normal_breeze @sidebar_bg_color;
+@define-color theme_button_decoration_hover_breeze @accent_bg_color;
+@define-color theme_button_decoration_focus_breeze @accent_bg_color;
+@define-color theme_button_foreground_normal_breeze @window_fg_color;
+@define-color theme_button_foreground_active_breeze @accent_fg_color;
+@define-color theme_button_background_insensitive_breeze alpha(@sidebar_bg_color, 0.45);
+@define-color theme_button_decoration_hover_insensitive_breeze alpha(@accent_bg_color, 0.35);
+@define-color theme_button_decoration_focus_insensitive_breeze alpha(@accent_bg_color, 0.35);
+@define-color theme_button_foreground_insensitive_breeze alpha(@window_fg_color, 0.38);
+@define-color theme_button_foreground_active_insensitive_breeze alpha(@window_fg_color, 0.38);
+@define-color theme_button_background_backdrop_breeze @sidebar_bg_color;
+@define-color theme_button_decoration_hover_backdrop_breeze @accent_bg_color;
+@define-color theme_button_decoration_focus_backdrop_breeze @accent_bg_color;
+@define-color theme_button_foreground_backdrop_breeze @window_fg_color;
+@define-color theme_button_foreground_active_backdrop_breeze @accent_fg_color;
+@define-color theme_button_background_backdrop_insensitive_breeze alpha(@sidebar_bg_color, 0.45);
+@define-color theme_button_decoration_hover_backdrop_insensitive_breeze alpha(@accent_bg_color, 0.35);
+@define-color theme_button_decoration_focus_backdrop_insensitive_breeze alpha(@accent_bg_color, 0.35);
+@define-color theme_button_foreground_backdrop_insensitive_breeze alpha(@window_fg_color, 0.38);
+@define-color theme_button_foreground_active_backdrop_insensitive_breeze alpha(@window_fg_color, 0.38);
+@define-color error_color_breeze @error_bg_color;
+@define-color error_color_backdrop_breeze @error_bg_color;
+@define-color error_color_insensitive_breeze alpha(@error_bg_color, 0.35);
+@define-color error_color_insensitive_backdrop_breeze alpha(@error_bg_color, 0.35);
+@define-color link_color_breeze @accent_bg_color;
+@define-color link_visited_color_breeze alpha(@accent_bg_color, 0.8);
+@define-color theme_titlebar_background_breeze @headerbar_bg_color;
+@define-color theme_titlebar_foreground_breeze @headerbar_fg_color;
+@define-color theme_titlebar_background_light_breeze @headerbar_bg_color;
+@define-color theme_titlebar_foreground_backdrop_breeze alpha(@headerbar_fg_color, 0.72);
+@define-color theme_titlebar_background_backdrop_breeze @headerbar_bg_color;
+@define-color theme_titlebar_foreground_insensitive_breeze alpha(@headerbar_fg_color, 0.38);
+@define-color theme_titlebar_foreground_insensitive_backdrop_breeze alpha(@headerbar_fg_color, 0.38);
+@define-color tooltip_text_breeze @popover_fg_color;
+@define-color tooltip_background_breeze @popover_bg_color;
+@define-color tooltip_border_breeze mix(@popover_bg_color, @popover_fg_color, 0.20);
+@define-color theme_fg_color @window_fg_color;
+@define-color theme_text_color @view_fg_color;
+@define-color theme_bg_color @window_bg_color;
+@define-color theme_base_color @view_bg_color;
+@define-color theme_selected_bg_color @accent_bg_color;
+@define-color theme_selected_fg_color @accent_fg_color;
+@define-color insensitive_bg_color mix(@window_bg_color, @view_bg_color, 0.5);
+@define-color insensitive_fg_color alpha(@window_fg_color, 0.38);
+@define-color insensitive_base_color alpha(@view_bg_color, 0.7);
+@define-color theme_unfocused_fg_color @window_fg_color;
+@define-color theme_unfocused_text_color @view_fg_color;
+@define-color theme_unfocused_bg_color @window_bg_color;
+@define-color theme_unfocused_base_color @view_bg_color;
+@define-color theme_unfocused_selected_bg_color alpha(@accent_bg_color, 0.5);
+@define-color theme_unfocused_selected_fg_color @accent_fg_color;
+@define-color unfocused_insensitive_color alpha(@window_fg_color, 0.38);
+@define-color borders mix(@window_bg_color, @window_fg_color, 0.18);
+@define-color unfocused_borders mix(@window_bg_color, @window_fg_color, 0.15);
+@define-color error_color @error_bg_color;
+@define-color content_view_bg @view_bg_color;
+@define-color text_view_bg @view_bg_color;
+EOF
+    if [[ ! -f $bridge_file ]] || ! cmp -s "$tmp" "$bridge_file"; then
+        commit_staged_file "$tmp" "$bridge_file"
+    else
+        rm -f "$tmp"
+    fi
+
+    tmp="$css_file.tmp.$$"
+    if [[ -f $css_file ]] && { grep -Fq 'dms-theme-sync-surfaces.css' "$css_file" || grep -Fq 'dank-colors.css' "$css_file"; }; then
+        local anchor="dank-colors.css"
+        grep -Fq 'dms-theme-sync-surfaces.css' "$css_file" && anchor="dms-theme-sync-surfaces.css"
+        awk -v anchor="$anchor" -v drop_colors="$drop_kde_colors_import" '
+            index($0, "dms-theme-sync-gtk.css") > 0 { next }
+            drop_colors == "true" && index($0, "colors.css") > 0 && index($0, "dank-colors.css") == 0 && $0 ~ /^[[:space:]]*@import[[:space:]]/ { next }
+            {
+                print
+                if (!inserted && index($0, anchor) > 0) {
+                    print "@import url(\"dms-theme-sync-gtk.css\");"
+                    inserted = 1
+                }
+            }
+        ' "$css_file" > "$tmp"
+    elif [[ -s $css_file ]]; then
+        printf '@import url("dms-theme-sync-gtk.css");\n' > "$tmp"
+        grep -Fv 'dms-theme-sync-gtk.css' "$css_file" >> "$tmp" || true
+    else
+        printf '@import url("dms-theme-sync-gtk.css");\n' > "$tmp"
+    fi
+    if [[ ! -f $css_file ]] || ! cmp -s "$tmp" "$css_file"; then
+        commit_staged_file "$tmp" "$css_file"
+    else
+        rm -f "$tmp"
+    fi
+}
+sync_gtk_bridge_css "$XDG_CONFIG_HOME/gtk-3.0"
+sync_gtk_bridge_css "$XDG_CONFIG_HOME/gtk-4.0"
+
 GTK2_RC="$HOME/.gtkrc-2.0"
 [[ -n $GTK_THEME ]] && update_equals_key "$GTK2_RC" gtk-theme-name "\"$GTK_THEME\""
 [[ -n $ICON_THEME ]] && update_equals_key "$GTK2_RC" gtk-icon-theme-name "\"$ICON_THEME\""
@@ -1366,7 +1613,11 @@ set_gsetting_string org.gnome.desktop.interface font-name "$FONT $FONT_SIZE"
 set_gsetting_string org.gnome.desktop.interface document-font-name "$DOCUMENT_FONT $DOCUMENT_SIZE"
 set_gsetting_string org.gnome.desktop.interface monospace-font-name "$MONO_FONT $MONO_SIZE"
 set_gsetting_string org.gnome.desktop.wm.preferences titlebar-font "$FONT Bold $FONT_SIZE"
-set_gsetting_string org.gnome.desktop.interface color-scheme "$([[ $MODE == dark ]] && printf prefer-dark || printf prefer-light)"
+if [[ $SYNC_MODE_WITH_PORTAL == true ]]; then
+    # Match Dux 2.2 core/internal/matugen/matugen.go: light mode uses 'default'
+    # so Dux and Theme Sync never ping-pong the desktop portal.
+    set_gsetting_string org.gnome.desktop.interface color-scheme "$([[ $MODE == dark ]] && printf prefer-dark || printf default)"
+fi
 
 # --- Uniform list backgrounds -------------------------------------------------
 #
@@ -1625,7 +1876,10 @@ sync_qtengine_config() {
         return 0
     fi
 
-    command -v python3 >/dev/null 2>&1 || return 0
+    if ! command -v python3 >/dev/null 2>&1; then
+        QTENGINE_PARSE_NOTE="python3 not found; cannot merge JSON in $qtengine_file"
+        return 0
+    fi
     stage="${TMPDIR:-/tmp}/dms-qtengine.$$.$RANDOM"
     if ! QTENGINE_FILE="$qtengine_file" \
          QTENGINE_STAGE="$stage" \
@@ -1739,20 +1993,25 @@ sync_qtengine_config
 # copy silently ages while the .colors file moves on. Re-copy the sections from
 # the scheme we point everything else at, so kdeglobals can never go stale.
 refresh_kdeglobals_colors() {
-    local scheme_file=$1 kdeglobals=$2 tmp
+    local scheme_file=$1 kdeglobals=$2 tmp has_wm=false
     [[ -f $scheme_file ]] || return 0
     if $DRY_RUN; then
         log "DRY-RUN: refresh [Colors:*] in $kdeglobals from ${scheme_file##*/}"
         return 0
     fi
+    grep -q '^\[WM\]$' "$scheme_file" 2>/dev/null && has_wm=true
     tmp="$kdeglobals.tmp.$$"
     {
-        awk '
-            /^\[/ { drop = ($0 ~ /^\[Colors:/ || $0 ~ /^\[ColorEffects:/) }
+        awk -v drop_wm="$has_wm" '
+            /^\[/ {
+                drop = ($0 ~ /^\[Colors:/ || $0 ~ /^\[ColorEffects:/ || (drop_wm == "true" && $0 == "[WM]"))
+                in_gen = ($0 == "[General]")
+            }
+            in_gen && /^ColorSchemeHash=/ { next }
             !drop { print }
         ' "$kdeglobals" 2>/dev/null
-        awk '
-            /^\[/ { keep = ($0 ~ /^\[Colors:/ || $0 ~ /^\[ColorEffects:/) }
+        awk -v copy_wm="$has_wm" '
+            /^\[/ { keep = ($0 ~ /^\[Colors:/ || $0 ~ /^\[ColorEffects:/ || (copy_wm == "true" && $0 == "[WM]")) }
             keep { print }
         ' "$scheme_file"
     } > "$tmp"
@@ -1760,17 +2019,18 @@ refresh_kdeglobals_colors() {
 }
 
 # KColorSchemeManager in KDE apps (Dolphin, Okular, etc.) reads [UiSettings]
-# ColorScheme=<name> from ~/.config/<app>rc. When set, KColorSchemeManager calls
-# QGuiApplication::setPalette() directly, which sets QGuiApplicationPrivate's
-# app_pal resolveMask to 0xffffffffffffffff and permanently blocks qt6ct from
-# updating the application palette in hot ("en caliente"). Unpin any Dank*
-# scheme from [UiSettings] so KDE apps follow KDE_COLOR_SCHEME_PATH / qt6ct
-# dynamically without needing a restart.
+# ColorScheme=<name> from ~/.config/<app>rc — and Dux 2.2's scripts/qt.sh
+# (4ec8008ff) can also write [UiSettings] ColorScheme=DankMatugen into
+# kdeglobals itself. When set, KColorSchemeManager calls
+# QGuiApplication::setPalette() directly, setting app_pal resolveMask to
+# 0xffffffffffffffff and blocking live palette hot-reload (or pinning
+# DankMatugen over DankUniform/DankThemeSync). Unpin Dank* from [UiSettings]
+# in both per-app *rc files and kdeglobals.
 unpin_kde_app_dank_schemes() {
     local rc tmp
-    for rc in "$XDG_CONFIG_HOME"/*rc; do
+    for rc in "$XDG_CONFIG_HOME/kdeglobals" "$XDG_CONFIG_HOME"/*rc; do
         [[ -f $rc ]] || continue
-        grep -q '^ColorScheme=Dank' "$rc" 2>/dev/null || continue
+        awk '/^\[/{u=($0=="[UiSettings]")} u && /^ColorScheme=Dank/{found=1; exit} END{exit !found}' "$rc" 2>/dev/null || continue
         if $DRY_RUN; then
             log "DRY-RUN: unpin [UiSettings] ColorScheme=Dank* in ${rc##*/}"
             continue
@@ -1793,6 +2053,7 @@ if [[ $SYNC_KDE == true ]]; then
     update_ini "$KDEGLOBALS" General toolBarFont "$FONT,$FONT_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0"
     update_ini "$KDEGLOBALS" General smallestReadableFont "$FONT,$SMALLEST_FONT_SIZE,-1,5,$FONT_WEIGHT,0,0,0,0,0"
     [[ -n $ICON_THEME ]] && update_ini "$KDEGLOBALS" Icons Theme "$ICON_THEME"
+    [[ -n $QT_STYLE && $QT_STYLE != preserve ]] && update_ini "$KDEGLOBALS" KDE widgetStyle "$QT_STYLE"
     if [[ $APPLY_MATUGEN_COLORS == true && -f $SCHEME_SOURCE ]]; then
         unpin_kde_app_dank_schemes
         if [[ $DEFER_KDE_COLORS == true ]]; then
@@ -1874,7 +2135,7 @@ fi
 # `flatpak override` is declarative, so re-running it is idempotent.
 sync_flatpak_overrides() {
     command -v flatpak >/dev/null 2>&1 || return 0
-    local css_file
+    local css_file css_name override_file="$XDG_DATA_HOME/flatpak/overrides/global" tmp
     local -a args=(override --user --unset-env=GTK_THEME)
     [[ -n $ICON_THEME ]]   && args+=("--env=ICON_THEME=$ICON_THEME")
     [[ -n $CURSOR_THEME ]] && args+=("--env=XCURSOR_THEME=$CURSOR_THEME" "--env=XCURSOR_SIZE=$CURSOR_SIZE")
@@ -1885,40 +2146,78 @@ sync_flatpak_overrides() {
         # prefer-dark switch. Export only CSS: libadwaita keeps its own metrics
         # while still receiving the Matugen colour definitions and imports.
         "--nofilesystem=xdg-config/gtk-4.0"
+        "--nofilesystem=xdg-config/gtk-4.0/colors.css"
+        "--filesystem=xdg-config/kdeglobals:ro"
+        "--filesystem=xdg-data/color-schemes:ro"
+        "--filesystem=xdg-config/fontconfig:ro"
         "--filesystem=xdg-data/themes:ro"
         "--filesystem=xdg-data/icons:ro"
         "--filesystem=~/.themes:ro"
         "--filesystem=~/.icons:ro"
     )
+    if [[ $QT_STYLE == kvantum || -d $XDG_CONFIG_HOME/Kvantum ]]; then
+        args+=("--filesystem=xdg-config/Kvantum:ro")
+    fi
+    for css_name in gtk.css dank-colors.css dms-theme-sync-surfaces.css dms-theme-sync-gtk.css; do
+        if [[ -f "$XDG_CONFIG_HOME/gtk-4.0/$css_name" ]]; then
+            args+=("--filesystem=xdg-config/gtk-4.0/$css_name:ro")
+        else
+            args+=("--nofilesystem=xdg-config/gtk-4.0/$css_name")
+        fi
+    done
     for css_file in "$XDG_CONFIG_HOME"/gtk-4.0/*.css; do
         [[ -f $css_file ]] || continue
-        args+=("--filesystem=xdg-config/gtk-4.0/${css_file##*/}:ro")
+        css_name=${css_file##*/}
+        case "$css_name" in
+            gtk.css|dank-colors.css|dms-theme-sync-surfaces.css|dms-theme-sync-gtk.css|colors.css) continue ;;
+        esac
+        args+=("--filesystem=xdg-config/gtk-4.0/$css_name:ro")
     done
     if $DRY_RUN; then
         run flatpak "${args[@]}"      # `run` prints the command; do not swallow it
     else
         flatpak "${args[@]}" >/dev/null 2>&1 || log "flatpak: could not write user overrides"
+        # Some Flatpak releases leave an empty `GTK_THEME=` entry under
+        # [Environment] alongside `unset-environment=GTK_THEME;`. Strip the
+        # empty assignment so GLib does not read GTK_THEME="" instead of unset.
+        if [[ -f $override_file ]] && grep -Fxq 'GTK_THEME=' "$override_file" 2>/dev/null; then
+            tmp="$override_file.tmp.$$"
+            grep -Fxv 'GTK_THEME=' "$override_file" > "$tmp" && commit_staged_file "$tmp" "$override_file"
+        fi
     fi
 }
 
-# Versions through 0.8.x wrote a global GTK_THEME override. If the user turns
-# synchronization off after upgrading, remove that harmful value only when the
-# rest of the global override has the plugin's distinctive signature. Other
-# Flatpak overrides remain untouched.
-clear_legacy_flatpak_gtk_theme() {
+# Versions through 0.8.x wrote a global GTK_THEME override, and turning
+# syncFlatpak off while Dux Icons is active would otherwise leave an ephemeral
+# ICON_THEME=*-dms-<hash> pinned in overrides/global (breaking Flatpak icons on
+# the next wallpaper change). Clean only those plugin-owned residues while
+# leaving unrelated user overrides untouched.
+cleanup_disabled_flatpak_overrides() {
     command -v flatpak >/dev/null 2>&1 || return 0
-    local shown
+    local shown override_file="$XDG_DATA_HOME/flatpak/overrides/global" tmp
+    local -a args=()
     shown=$(flatpak override --user --show 2>/dev/null) || return 0
-    grep -q '^GTK_THEME=.' <<<"$shown" || return 0
-    grep -q '^ICON_THEME=.' <<<"$shown" || return 0
-    grep -q 'xdg-config/gtk-3.0:ro' <<<"$shown" || return 0
-    grep -q 'xdg-config/gtk-4.0:ro' <<<"$shown" || return 0
-
-    if $DRY_RUN; then
-        run flatpak override --user --unset-env=GTK_THEME
-    else
-        flatpak override --user --unset-env=GTK_THEME >/dev/null 2>&1 \
-            || log "flatpak: could not remove the legacy GTK_THEME override"
+    if grep -q '^GTK_THEME=.' <<<"$shown" \
+        && grep -q '^ICON_THEME=.' <<<"$shown" \
+        && grep -q 'xdg-config/gtk-3.0:ro' <<<"$shown" \
+        && grep -q 'xdg-config/gtk-4.0:ro' <<<"$shown"; then
+        args+=("--unset-env=GTK_THEME")
+    fi
+    if grep -qE '^ICON_THEME=.*-dms-[0-9a-f]{8}$' <<<"$shown" \
+        && grep -q 'xdg-config/gtk-3.0:ro' <<<"$shown"; then
+        args+=("--unset-env=ICON_THEME" "--unset-env=GTK_THEME")
+    fi
+    if (( ${#args[@]} )); then
+        if $DRY_RUN; then
+            run flatpak override --user "${args[@]}"
+        else
+            flatpak override --user "${args[@]}" >/dev/null 2>&1 \
+                || log "flatpak: could not clean retired Flatpak environment overrides"
+        fi
+    fi
+    if ! $DRY_RUN && [[ -f $override_file ]] && grep -Fxq 'GTK_THEME=' "$override_file" 2>/dev/null; then
+        tmp="$override_file.tmp.$$"
+        grep -Fxv 'GTK_THEME=' "$override_file" > "$tmp" && commit_staged_file "$tmp" "$override_file"
     fi
 }
 
@@ -1926,7 +2225,7 @@ if $DRY_RUN || [[ $NO_RUNTIME != true ]]; then
     if [[ $SYNC_FLATPAK == true ]]; then
         sync_flatpak_overrides
     else
-        clear_legacy_flatpak_gtk_theme
+        cleanup_disabled_flatpak_overrides
     fi
 fi
 
@@ -2532,13 +2831,27 @@ note() { RECONCILE_ISSUES=$((RECONCILE_ISSUES + 1)); log "reconcile: $*"; }
 # 1. Dangling symlinks under the GTK config dirs. They may belong to a dotfile
 #    manager, so report them without deleting the user's managed entry.
 report_broken_links() {
-    local d f
+    local d f active_gtk asset_target asset_theme mods
+    active_gtk=${GTK_THEME:-$(current_gtk_theme)}
     for d in "${XDG_CONFIG_HOME:-$HOME/.config}"/gtk-{3,4}.0; do
         [[ -d $d ]] || continue
         while IFS= read -r -d '' f; do
             note "dangling symlink ${f#"$HOME"/} -> $(readlink "$f"); preserved for its owner to repair"
         done < <(find "$d" -maxdepth 1 -xtype l -print0 2>/dev/null)
+        if [[ -L "$d/assets" && -e "$d/assets" && -n $active_gtk ]]; then
+            asset_target=$(readlink "$d/assets" 2>/dev/null || true)
+            asset_theme=$(sed -n 's#.*themes/\([^/]\+\)/gtk-.*#\1#p' <<<"$asset_target")
+            if [[ -n $asset_theme && ${asset_theme,,} != "${active_gtk,,}" ]]; then
+                note "${d#"$HOME"/}/assets points to '$asset_theme' while active GTK theme is '$active_gtk' (leftover from nwg-look/theme switch)"
+            fi
+        fi
     done
+    if [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/settings.ini" ]]; then
+        mods=$(read_ini_value "${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/settings.ini" Settings gtk-modules || true)
+        if [[ $mods == *colorreload-gtk-module* ]]; then
+            note "gtk-3.0/settings.ini carries KDE's colorreload-gtk-module ($mods), which can reload stale Plasma GTK colours"
+        fi
+    fi
 }
 
 # 2. gsettings is the source GTK3 actually consults on Wayland. If it disagrees
@@ -2609,9 +2922,38 @@ verify_theme_assets() {
     # Only the style is reported. The palette is not lost under gtk3 — Qt apps
     # follow the GTK theme, which does carry the Matugen colours — so claiming it
     # never arrives would be false. With no platform theme at all, nothing does.
-    local effective
+    local effective abi_diff
     effective=$(effective_platform_theme)
     [[ -n $QTENGINE_PARSE_NOTE ]] && note "qtengine config preserved unchanged ($QTENGINE_PARSE_NOTE)"
+    if [[ $effective == qt6ct ]] && abi_diff=$(qt6ct_abi_mismatch); then
+        note "libqt6ct.so ABI mismatch ($abi_diff): Qt 6 rejects qt6ct and falls back to hicolor/Fusion — rebuild qt6ct-kde against the running Qt 6"
+    fi
+    if [[ $effective == qtengine && -f $XDG_CONFIG_HOME/qtengine/config.json && -z $QTENGINE_PARSE_NOTE ]] && command -v python3 >/dev/null 2>&1; then
+        local qte_drift=""
+        qte_drift=$(QTENGINE_FILE="$XDG_CONFIG_HOME/qtengine/config.json" \
+                    QTENGINE_FONT="$FONT" \
+                    QTENGINE_FONT_SIZE="$FONT_SIZE" \
+                    QTENGINE_MONO_FONT="$MONO_FONT" \
+                    QTENGINE_ICON_THEME="$ICON_THEME" \
+                    python3 -c '
+import json, os
+with open(os.environ["QTENGINE_FILE"], "rb") as f:
+    t = (json.loads(f.read().decode("utf-8")) or {}).get("theme") or {}
+errs = []
+fnt = t.get("font") or {}
+fix = t.get("fontFixed") or {}
+if fnt.get("family") != os.environ["QTENGINE_FONT"] or fnt.get("size") != int(os.environ["QTENGINE_FONT_SIZE"]):
+    errs.append(f"font={fnt.get(\"family\")}/{fnt.get(\"size\")}")
+if fix.get("family") != os.environ["QTENGINE_MONO_FONT"]:
+    errs.append(f"fontFixed={fix.get(\"family\")}")
+ic = os.environ["QTENGINE_ICON_THEME"]
+if ic and t.get("iconTheme") != ic:
+    errs.append(f"iconTheme={t.get(\"iconTheme\")}")
+if errs:
+    print(", ".join(errs))
+' 2>/dev/null || true)
+        [[ -n $qte_drift ]] && note "qtengine/config.json drifted ($qte_drift)"
+    fi
     if [[ $QT_STYLE != preserve ]]; then
         case "$effective" in
             qt5ct|qt6ct|qtengine) ;;
@@ -2700,12 +3042,16 @@ verify_uniform_list_bg() {
 #    refresh above keeps it in step; if it still disagrees after this run,
 #    something else rewrote it behind us.
 verify_kdeglobals_colors() {
-    local kdeglobals="$XDG_CONFIG_HOME/kdeglobals" want got
+    local kdeglobals="$XDG_CONFIG_HOME/kdeglobals" want got want_wm got_wm
     [[ -f $kdeglobals && -f $SCHEME_SOURCE ]] || return 0
     want=$(awk '/^\[/{v=($0=="[Colors:View]")} v && index($0,"BackgroundNormal=")==1 {print substr($0,18); exit}' "$SCHEME_SOURCE")
     got=$(awk '/^\[/{v=($0=="[Colors:View]")} v && index($0,"BackgroundNormal=")==1 {print substr($0,18); exit}' "$kdeglobals")
     [[ -z $got || -z $want || $got == "$want" ]] \
         || note "kdeglobals [Colors:View] ($got) does not match ${SCHEME_SOURCE##*/} ($want): KDE apps are painting a stale palette"
+    want_wm=$(awk '/^\[/{v=($0=="[WM]")} v && index($0,"activeBackground=")==1 {print substr($0,18); exit}' "$SCHEME_SOURCE")
+    got_wm=$(awk '/^\[/{v=($0=="[WM]")} v && index($0,"activeBackground=")==1 {print substr($0,18); exit}' "$kdeglobals")
+    [[ -z $got_wm || -z $want_wm || $got_wm == "$want_wm" ]] \
+        || note "kdeglobals [WM] activeBackground ($got_wm) does not match ${SCHEME_SOURCE##*/} ($want_wm)"
     return 0
 }
 

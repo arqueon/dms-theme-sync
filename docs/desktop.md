@@ -2,11 +2,10 @@
 
 [Back to Dux Theme Sync](../README.md)
 
-## Dux Desktop 2.2
+## Dux Desktop 2.2 and 2.2.1
 
-The [2.2 release](https://github.com/duxlabs-dev/dux-shell/releases/tag/v2.2.0) adds a separate
-[Dux Icons generator](https://github.com/duxlabs-dev/dux-icons/tree/v2.2.0).
-Install the optional `dux-icons` command on your PATH or in `~/.local/bin`.
+The [2.2 release](https://github.com/duxlabs-dev/dux-shell/releases/tag/v2.2.0) introduced the
+[Dux Icons generator](https://github.com/duxlabs-dev/dux-icons/tree/v2.2.0), and **Dux 2.2.1+** embeds Dux Icons directly inside `dms` so no separate `dux-icons` command is required (install `dux-icons` on `PATH` or `~/.local/bin` only on Dux 2.2.0 or for standalone `--from-dms` builds on 2.0/2.1).
 Open **Icons & cursor → Refresh packs** and choose **Use Dux Icons**.
 For separate packs, enable **Separate light and dark themes** and select the
 mode to edit. Both modes share Dux Icons style settings. The shell generates the files. The preview reads application,
@@ -16,20 +15,21 @@ the inactive mode may need a mode switch before the artwork is available.
 - **Appearance** opens Dux's profile picker, profile manager, wallpaper
   presets and folders. Use **Lock screen preview** to see the wallpaper
   while adjusting its blur and dimming. **Blur & borders** and **Panel
-  shadows** open the matching controls for your compositor.
-  A Dux profile can include plugin settings such as automatic sync.
-  The daemon waits for the switch to settle before applying changes. File
-  backups remain separate under **Sync & backups**.
-- **Pure black** affects Dux panels in dark mode. **Surface tint** is available
-  for the dynamic Bold palette. Select **Dux default** in **GTK & Qt → App
-  background tint** to follow that palette without a second tint adjustment.
-- **Appearance** also controls widget colors, switch indicators, scroll shadows,
-  the settings window layout and sidebar, and Control Center icon scale and
-  editor layout. **Typography** opens the native font previews.
-- **System & targets** exposes Dux's switches for Equicord, BetterDiscord,
-  Zen and Material Fox profiles, and Chromium-family browser policy. The
-  Chromium policy requires admin rights and locks the browser color picker.
-  Opening the tab leaves these choices unchanged.
+  shadows** jump directly to Dux's own shell surface pages — internal shell
+  chrome (bar widget colors, Control Center layout, panel shadows, corner
+  radii, and shell surface roles) stays owned by Dux Settings rather than
+  duplicated inside Theme Sync.
+  A Dux profile can include plugin settings such as automatic sync; switching
+  profiles refreshes all plugin controls and toggles live. File backups remain
+  separate under **Sync & backups**.
+- **Pure black** affects Dux panels in dark mode. **Surface tint** (`matugenSurfaceTint`) is available
+  for the dynamic Bold palette and reaches native Dux apps (`dux-files`, `dux-mail`, `dux-calendar`). Select **Dux default** in **GTK & Qt → App
+  background tint** to follow that palette across GTK, Qt and KDE without applying a second OKLab tint override.
+- **System & targets** exposes Dux's switches for Zen and Material Fox browser
+  profiles and Chromium-family browser policy, plus **Manage Dux app templates**
+  to configure Dux's 25 built-in templates (Discord clients, editors, terminals,
+  Fcitx5). The Chromium policy requires admin rights and locks the browser color
+  picker. Opening the tab leaves these choices unchanged.
 
 The Material palette selector is available when Dux exposes the specification
 API. **Standard (2021)**, **Expressive (2025)** and **Bold (Dux 2025)** select the generation
@@ -43,7 +43,7 @@ palette; selecting Expressive does not recolor every application unconditionally
 
 ## Dux 2.0, 2.1, and 2.2 compatibility
 
-Theme Sync 0.21.1 was tested with **Dux Shell 2.2.0**. All plugin QML surfaces use Dux 2.0+ `D*`, `DFloatingWindow`,
+Theme Sync 0.22.0 was tested with **Dux Shell 2.2.0** and validated against **2.2.1**. All plugin QML surfaces use Dux 2.0+ `D*`, `DFloatingWindow`,
 `DWindowHeader`, and `FloatingWindowControls` components (`requires_dms: >=2.0.0`), while newer Dux 2.1/2.2 controls are probed
 dynamically and rendered only when exposed by the running shell.
 
@@ -52,7 +52,8 @@ dynamically and rendered only when exposed by the running shell.
 | Theme category, registry themes, Material spec, Matugen scheme & contrast | *Color theme* switches cleanly between Dynamic, Generic themes, and installed Registry themes/flavors. *Material palette* offers Standard (2021), Expressive (2025), and Bold (Dux 2025). *Matugen palette* renders live swatch tiles (`MatugenPreviewService.schemeOptions`) alongside contrast controls, while **App backgrounds** (*Dark surface depth* + *App background tint*) let you adjust dark-mode surface lightness (`Balanced` / `Charcoal` / `Deep`) and tint source (`Neutral` / `Subtle` / `Expressive` / `Secondary` / `Tertiary`) across GTK 3/4, Flatpak, Qt 5/6, KDE, and Kvantum without modifying Dux Shell. |
 | Wallpaper, source color, seed and smart mode | Dux owns extraction. Theme Sync provides interactive color swatch pickers (`PopoutService.colorPickerModal`) for *Source color* (custom wallpaper seed) and *Derived color*, plus automatic mode control (Manual / Schedule / Location / Wallpaper smart mode). |
 | Terminal ANSI palette (`dank16`) | Mirrors `SettingsData.terminalPalette` (*Tonal* = `"default"`, *Soft* = `"low"`, *Medium* = `"medium"`, *Vibrant* = `"high"`), plus `terminalOpacity` and `terminalsAlwaysDark`. |
-| Dux 2.1/2.2 shapes, surfaces and rounded screen corners | Mirrors `interfaceStyle`, `density`, `sectionDividerOpacity`, `radiusMode`/`radiusStrength`/`fixedRadius`, plus probed `containerSaturation`, `buttonColorMode`, `controlCenterTileColorMode`, collapsible 5-role *Surface colors* (`host`, `card`, `chip`, `chipNested`, `tooltip`), and *Rounded screen corners* (`screenCornersEnabled`/`screenCornerRadius`/`screenCornersOverFullscreen`). These configure Dux shell surfaces only; GTK/Qt keep their own theme geometry. |
+| Dux 2.1/2.2 shapes and internal shell surfaces | Owned directly by Dux Settings (*Blur & borders* / *Panel shadows*). Theme Sync links to Dux's native pages instead of duplicating shell-only controls that do not propagate to GTK, Qt, KDE or Flatpak. |
+| Portal light/dark & accent synchronization | Respects `SettingsData.syncModeWithPortal` (leaving `color-scheme` and `gtk-application-prefer-dark-theme` untouched when disabled) and writes `'default'` in light mode to match Dux 2.2's `matugen` worker. Snapshots also capture and restore `org.gnome.desktop.interface accent-color`. |
 | Dux 2.1 GTK 4.22+ live refresh and GTK theme preservation | Dux 2.1 removed `HighContrastInverse` and pulses `org.gnome.desktop.a11y.interface reduced-motion` when `matugen` finishes so GTK 4.22+ apps reload `dank-colors.css` without restarting; `reload-application-theme.sh` pulses the same key on manual applies and restores. Dux 2.1 also leaves `org.gnome.desktop.interface gtk-theme` untouched when set to a custom theme (such as `Breeze-Dark`, `Matcha`, or `WhiteSur`). |
 | Dux Icons | Seven tile shapes, Color, Tinted, Themed, Monochrome, and Glass when supported. The generator probe controls the available finishes and strength slider. Dux also owns tile color, color source, tile style, and file and folder artwork. |
 | Dux 2.1 `Theme.matugenCompleted` signal | Connects to `Theme.onMatugenCompleted(mode, result)` so if an apply pass raced Dux's asynchronous `matugen` worker, the follow-up synchronization runs immediately when the worker exits. |

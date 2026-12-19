@@ -96,11 +96,16 @@ TARGETS=(
     "$XDG_CONFIG_HOME/gtk-4.0/dms-theme-sync-surfaces.css"
     "$XDG_DATA_HOME/color-schemes/DankThemeSync.colors"
     "$XDG_CONFIG_HOME/qtengine/config.json"
+    "$XDG_CONFIG_HOME/gtk-3.0/dms-theme-sync-gtk.css"
+    "$XDG_CONFIG_HOME/gtk-4.0/dms-theme-sync-gtk.css"
+    "$XDG_CONFIG_HOME/gtk-3.0/colors.css"
+    "$XDG_CONFIG_HOME/gtk-4.0/colors.css"
 )
 
 GSETTINGS=(
     "org.gnome.desktop.interface gtk-theme"
     "org.gnome.desktop.interface color-scheme"
+    "org.gnome.desktop.interface accent-color"
     "org.gnome.desktop.interface icon-theme"
     "org.gnome.desktop.interface cursor-theme"
     "org.gnome.desktop.interface cursor-size"

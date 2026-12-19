@@ -227,6 +227,33 @@ Column {
             wrapMode: Text.WordWrap
         }
 
+        Column {
+            width: parent.width
+            spacing: Theme.spacingS
+            visible: matugenColorsToggle.value && root.appSurfaceTintValue !== "dux"
+                && typeof SettingsData.matugenSurfaceTint === "string"
+                && SettingsData.matugenSurfaceTint !== "" && SettingsData.matugenSurfaceTint !== "off"
+
+            StyledText {
+                width: parent.width
+                text: "Double surface tint active: Dux 2.2 is already tinting its palette surfaces (" + SettingsData.matugenSurfaceTint + ", used by Dux Files, Mail and Calendar), while App background tint above applies a second OKLab override to GTK, Qt and KDE. Switch App background tint to 'Dux default' so every framework shares Dux's surface tint."
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.warning !== undefined ? Theme.warning : Theme.surfaceVariantText
+                wrapMode: Text.WordWrap
+            }
+
+            DButton {
+                variant: "tonal"
+                buttonHeight: Theme.buttonHeightS !== undefined ? Theme.buttonHeightS : 32
+                iconName: "restart_alt"
+                text: "Use Dux default app tint"
+                onClicked: {
+                    root.appSurfaceTintValue = "dux";
+                    root.saveValue("appSurfaceTint", "dux");
+                }
+            }
+        }
+
     }
 
     ToggleSetting {
@@ -252,7 +279,10 @@ Column {
                 return "Probing what this machine can do…";
 
             const parts = [];
-            parts.push(root.probeQt6ct === "kde" ? "qt6ct-kde ✓ (reads the Dux palette directly)" : "stock qt6ct (cannot read the Dux .colors palette — qt6ct-kde fixes that)");
+            if (root.probeQt6ct === "kde" && root.probeQt6ctLoadable === "no")
+                parts.push("qt6ct-kde ABI mismatch ⚠ (installed on disk, but Qt 6 rejected libqt6ct.so — rebuild qt6ct-kde against the running Qt 6)");
+            else
+                parts.push(root.probeQt6ct === "kde" ? "qt6ct-kde ✓ (reads the Dux palette directly)" : "stock qt6ct (cannot read the Dux .colors palette — qt6ct-kde fixes that)");
             parts.push(root.probeKvantum === "yes" ? "Kvantum ✓" : "Kvantum not installed");
             if (root.probeNativePair && root.probeNativePair !== "none")
                 parts.push("native Qt pair for " + root.probeGtk + ": " + root.probeNativePair);
@@ -287,7 +317,14 @@ Column {
         wrapMode: Text.WordWrap
     }
 
-    // Not a SelectionSetting: that component puts the trigger in a fixed
+    StyledText {
+        width: parent.width
+        visible: root.probeQt6ct === "kde" && root.probeQt6ctLoadable === "no"
+        text: "Qt 6 cannot load libqt6ct.so (typically after a Qt minor upgrade such as 6.11 → 6.12). Until qt6ct-kde is rebuilt against the active Qt 6 version, Qt 6 applications fall back to hicolor icons and default Fusion styling."
+        font.pixelSize: Theme.fontSizeSmall
+        color: Theme.warning !== undefined ? Theme.warning : Theme.error
+        wrapMode: Text.WordWrap
+    }
     // 200 px column next to the label, and these option labels are sentences.
     // The full-width pattern below (own title + description, compact dropdown
     // stretched to the row) is the same one the GTK theme selectors use, and

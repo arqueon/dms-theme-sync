@@ -33,6 +33,41 @@ QtObject {
         return Array.isArray(sources) ? sources.filter(path => typeof path === "string" && path.startsWith(prefix)) : [];
     }
 
+    function cursorSizes(name) {
+        const entries = library.cursors;
+        const pack = Array.isArray(entries) ? entries.find(entry => entry.name === name) : null;
+        if (!Array.isArray(pack?.sizes))
+            return [];
+        const clean = [];
+        for (let i = 0; i < pack.sizes.length; i++) {
+            const s = Number(pack.sizes[i]);
+            if (isFinite(s) && s >= 12 && s <= 128 && clean.indexOf(Math.round(s)) === -1)
+                clean.push(Math.round(s));
+        }
+        clean.sort((a, b) => a - b);
+        return clean;
+    }
+
+    // Mirrors Dux 2.2 IconFolders.nearestCursorSize (#4501): snap to the
+    // nearest nominal Xcursor size in the pack (preferring the larger size on
+    // a tie); hyprcursor or unprobed packs with empty sizes accept any integer.
+    function nearestCursorSize(sizes, requested) {
+        const target = Math.round(Number(requested) || 24);
+        if (!Array.isArray(sizes) || sizes.length === 0)
+            return target;
+        let best = Number(sizes[0]);
+        let bestDist = Math.abs(best - target);
+        for (let i = 1; i < sizes.length; i++) {
+            const cand = Number(sizes[i]);
+            const dist = Math.abs(cand - target);
+            if (dist < bestDist || (dist === bestDist && cand > best)) {
+                best = cand;
+                bestDist = dist;
+            }
+        }
+        return best;
+    }
+
     function query(args, callback) {
         const ticket = revision;
         Proc.runCommand(null, [Proc.dmsBin].concat(args, ["--state-dir", Theme.stateDir]), (output, code) => {

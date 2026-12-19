@@ -22,7 +22,7 @@ Dux controls shown in the plugin change the same settings as the shell. The plug
 
 ## Set up
 
-The plugin declares Dux Shell **2.0 or newer**, Bash and `dbus-send`. The current release was exercised on Dux 2.1.2 and 2.2.0. For native icon generation, use Dux 2.2 and install [`dux-icons`](https://github.com/duxlabs-dev/dux-icons/tree/v2.2.0). Other dependencies depend on the applications you use.
+The plugin declares Dux Shell **2.0 or newer**, Bash and `dbus-send`. The current release was exercised on Dux 2.1.2, 2.2.0 and 2.2.1. Dux 2.2.1+ includes Dux Icons built in; on Dux 2.2.0 (or standalone `--from-dms` builds on 2.0/2.1), install [`dux-icons`](https://github.com/duxlabs-dev/dux-icons/tree/v2.2.0). Other dependencies depend on the applications you use.
 
 > [!IMPORTANT]
 > Automatic synchronization and backups are enabled by default. Enabling the plugin can immediately update application configuration, GSettings, font aliases and session files. Read the [managed files and recovery guide](docs/recovery.md) before enabling it on a desktop managed by another theme tool.
@@ -55,11 +55,11 @@ The repository is named `dms-theme-sync`. Its directory, widget ID and IPC targe
 
 | Tab | What to do here |
 | --- | --- |
-| **Appearance** | Switch Dux profiles, adjust the palette or wallpaper, and review shell surfaces and controls. |
+| **Appearance** | Switch Dux profiles, adjust the palette or wallpaper, and jump to Dux's shell surface pages. |
 | **Typography** | Set application font sizes and check the effective sizes after scaling. |
-| **Icons & cursor** | Choose a shared pack or edit each mode separately. Preview Dux Icons and choose a cursor. |
-| **GTK & Qt** | Choose GTK themes, a Qt integration and application backgrounds. Check missing exports before changing the route. |
-| **System & targets** | Enable Flatpak, KDE, XSettings, terminal and compositor options where available. Review application-specific overrides. |
+| **Icons & cursor** | Choose a shared pack or edit each mode separately. Preview Dux Icons and snap cursor sizes to nominal pack sizes. |
+| **GTK & Qt** | Choose GTK themes, a Qt integration (with `qt6ct-kde` ABI checks) and application backgrounds. |
+| **System & targets** | Enable Flatpak (GTK, Qt/KDE & Fontconfig), KDE, XSettings, terminal and compositor options. |
 | **Sync & backups** | Apply, inspect the last result, name a snapshot or restore a previous configuration. |
 
 If two applications disagree, first identify the toolkit each one uses. A GTK style, a Qt widget style and a KDE color scheme are separate choices. A fixed theme pair may keep its own colors even when the Dux palette changes. The [toolkit guide](docs/toolkits.md) explains the routes and includes a Dolphin example.

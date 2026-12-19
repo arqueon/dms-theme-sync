@@ -49,7 +49,6 @@ grep -Fq 'nothing was changed.' "${settings_ui[@]}"
 # declarative value binding. Reset actions must therefore restore both the
 # visible slider and the backing setting, as Dux SettingsSliderRow does.
 grep -Fq 'matugenContrastSlider.value = 0;' "${settings_ui[@]}"
-grep -Fq 'containerSaturationSlider.value = 100;' "${settings_ui[@]}"
 grep -Fq 'duxFontWeightSlider.value = Font.Normal;' "${settings_ui[@]}"
 grep -Fq 'duxFontScaleSlider.value = 100;' "${settings_ui[@]}"
 grep -Fq 'cursorSizeSlider.value = 24;' "${settings_ui[@]}"
@@ -62,13 +61,37 @@ grep -Fq 'appSurfaceDepthValue' "${settings_ui[@]}"
 grep -Fq 'appSurfaceTintValue' "${settings_ui[@]}"
 grep -Fq 'text: "Dark surface depth"' "${settings_ui[@]}"
 grep -Fq 'text: "App background tint"' "${settings_ui[@]}"
+grep -Fq 'Double surface tint active:' "${settings_ui[@]}"
+grep -Fq 'probeQt6ctLoadable' "${settings_ui[@]}"
+grep -Fq 'reloadAllTabToggles()' "$settings"
+grep -Fq 'function cursorSizes(name)' "$ROOT/ThemeSyncIconPacks.qml"
+grep -Fq 'function nearestCursorSize(sizes, requested)' "$ROOT/ThemeSyncIconPacks.qml"
+grep -Fq 'root.packs.nearestCursorSize(' "$ROOT/ThemeSyncIconsCursorTab.qml"
+grep -Fq 'isUserSelectableIconPack' "$service"
+grep -Fq -- '--sync-mode-with-portal' "$service"
+grep -Fq '"doubleSurfaceTint": root.doubleSurfaceTint' "$service"
 grep -Fq 'ThemeSyncPaletteGrid' "${settings_ui[@]}"
 grep -Fq 'ThemeSyncColorPickerRow' "${settings_ui[@]}"
 grep -Fq 'text: "Terminal ANSI palette"' "${settings_ui[@]}"
-grep -Fq 'text: "Interface style"' "${settings_ui[@]}"
-grep -Fq 'text: "Interface density"' "${settings_ui[@]}"
+grep -Fq 'text: "Dux shell surfaces & layout"' "${settings_ui[@]}"
 grep -Fq 'text: "Companion assets"' "${settings_ui[@]}"
 grep -Fq 'text: "Niri focused border"' "${settings_ui[@]}"
+# Internal Dux shell-chrome controls and isolated Discord toggles must remain
+# delegated to Dux Settings ("Dux commands, Theme Sync propagates").
+for pruned_label in \
+    'text: "Scroll shadows"' \
+    'title: "Dux settings window layout"' \
+    'title: "Control Center and dashboard editor"' \
+    'text: "Bar widget icons"' \
+    'text: "Active bar widgets"' \
+    'text: "Rounded screen corners"' \
+    'text: "Equicord"' \
+    'text: "BetterDiscord"'; do
+    if grep -Fq "$pruned_label" "${settings_ui[@]}"; then
+        printf 'Pruned internal Dux control %s reappeared in plugin UI\n' "$pruned_label" >&2
+        exit 1
+    fi
+done
 grep -Fq 'niriBorderModeValue' "${settings_ui[@]}"
 grep -Fq 'function onMatugenCompleted(mode, result)' "$service"
 grep -Fq 'resolveAppliedIconTheme' "$service"
@@ -97,8 +120,11 @@ for key in iconFinish iconFinishStrength iconFileStyle iconAppStyle iconShape ma
     grep -Fq "SettingsData.$key" "${settings_ui[@]}"
     grep -Fq "\"$key\":" "$service"
 done
-for key in widgetIconColor widgetActiveColor switchStateIcons matugenChromiumPolicy matugenBrowserProfiles matugenTemplateEquicord matugenTemplateBetterDiscord; do
+for key in matugenChromiumPolicy matugenBrowserProfiles; do
     grep -Fq "SettingsData.$key" "${settings_ui[@]}"
+done
+for status_key in widgetIconColor widgetActiveColor switchStateIcons; do
+    grep -Fq "SettingsData.$status_key" "$service"
 done
 grep -Fq 'value: root.editedIconTheme' "${settings_ui[@]}"
 grep -Fq 'text: "Use Dux Icons"' "${settings_ui[@]}"

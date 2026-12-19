@@ -30,15 +30,24 @@ best chance of reaching live windows. Changing the widget style writes the new
 configuration immediately but requires restarting open Qt applications for a
 complete, consistent result.
 
-### Breeze as a native Qt pair
+### Breeze as a native Qt and GTK pair
 
 Breeze does not need a Kvantum imitation. Its GTK half is `breeze-gtk`, while
 Qt loads the native `Breeze` QStyle from `breeze` (Qt 6) and `breeze5` (Qt 5).
+Outside a KDE Plasma session (`kde-gtk-config`), `breeze-gtk` would otherwise
+ignore libadwaita's `@window_bg_color` / `@accent_bg_color` variables (or stay
+frozen on an old `~/.config/gtk-{3,4}.0/colors.css` left by Plasma). When
+**Apply Dux Matugen colors** is enabled, Theme Sync generates
+`~/.config/gtk-{3,4}.0/dms-theme-sync-gtk.css` mapping both GTK 3 `@theme_*`
+and `breeze-gtk` `*_breeze` color variables to the live palette (and retires
+frozen `kde-gtk-config` `colors.css` imports), keeping GTK `Breeze` /
+`Breeze-Dark` in live chromatic parity with Qt `Breeze`.
 Automatic and paired modes select this route only when both style plugins are
 installed. A partial install is reported and the resolver continues to the next
 safe route instead of leaving one Qt generation to fall back silently to
-Fusion. `--probe-qt` exposes `native-pair` and `native-missing` for the settings
-page and diagnostics.
+Fusion. `--probe-qt` exposes `native-pair`, `native-missing`, and
+`qt6ct-loadable` (verifying via `qtplugininfo` that `libqt6ct.so` matches the
+running `libQt6Core.so.6` minor ABI) for the settings page and diagnostics.
 
 ### Why stock qt6ct is not enough
 
@@ -75,7 +84,7 @@ to update in place:
 
 | Stack | Live notification and cache handling | Practical coverage |
 | --- | --- | --- |
-| **KDE Frameworks** | Unpins `ColorScheme=Dank*` in `~/.config/*rc`, copies the active `.colors` sections into `kdeglobals`, and emits `KGlobalSettings.notifyChange` (`PaletteChanged=0`, `FontChanged=1`, `CursorChanged=5`) plus all six `KIconLoader.iconChanged` groups | Open `dolphin`, `krusader`, `okular`, and other KDE windows follow `System Default` (`kdeglobals`) and repaint without restarting on every Matugen change. |
+| **KDE Frameworks** | Unpins `[UiSettings] ColorScheme=Dank*` in `~/.config/*rc` and `kdeglobals`, syncs `[KDE] widgetStyle`, copies the active `.colors` (`[Colors:*]`, `[ColorEffects:*]` and `[WM]`) into `kdeglobals` while clearing stale `ColorSchemeHash`, and emits `KGlobalSettings.notifyChange` (`PaletteChanged=0`, `FontChanged=1`, `CursorChanged=5`) plus all six `KIconLoader.iconChanged` groups | Open `dolphin`, `krusader`, `okular`, and other KDE windows follow `System Default` (`kdeglobals`) and repaint without restarting on every Matugen change. |
 | **Qt 5/6 through qt5ct/qt6ct-kde** | Write the generated icon name and a content-hashed palette path. Notify KDE icon groups around the qt6ct reload. | The application controls when to discard cached images. |
 | **GTK 4.22+** | Briefly toggle reduced motion to refresh colors. | The Dux 2.2 portal owns the icon-theme setting. |
 | **GTK on Wayland** | Real desktop-setting changes arrive through the settings portal | Theme name, font, icon-theme name, cursor, and light/dark preference update when their value actually changes. |

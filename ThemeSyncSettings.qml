@@ -18,7 +18,6 @@ PluginSettings {
     property var installedFonts: [SettingsData.fontFamily || "sans-serif"]
     property var installedMonoFonts: [SettingsData.monoFontFamily || "monospace"]
     property var installedRegistryThemes: []
-    property bool showSurfaceRoles: false
     // Dux 2.0 added a third Material specification, "dms": the 2025 palette with
     // a raised accent chroma. Probing for settings/properties introduced in 2.0
     // keeps the panel loadable on 1.5/1.6, where offering "dms" would write a
@@ -111,30 +110,6 @@ PluginSettings {
     readonly property bool dux22ColorAppIcons: !SettingsData.iconAppStyle || SettingsData.iconAppStyle === "color"
     readonly property bool dux22TiledAppIcons: dux22ColorAppIcons || SettingsData.iconAppStyle === "tinted"
     readonly property bool dux22TileStyled: dux22TiledAppIcons && (SettingsData.iconTileColor === "app" || (SettingsData.iconTileColor === "edge" && SettingsData.iconAppStyle === "tinted"))
-    readonly property bool interfaceStyleAvailable: typeof SettingsData.interfaceStyle !== "undefined"
-    readonly property bool densityAvailable: typeof SettingsData.density !== "undefined"
-    readonly property bool sectionDividerAvailable: typeof SettingsData.sectionDividerOpacity !== "undefined"
-    readonly property var densityOptions: [{
-        "label": "Spacious",
-        "value": "spacious"
-    }, {
-        "label": "Comfortable",
-        "value": "comfortable"
-    }, {
-        "label": "Compact",
-        "value": "compact"
-    }, {
-        "label": "Dense",
-        "value": "dense"
-    }]
-    readonly property var densityLabels: densityOptions.map(function(o) {
-        return o.label;
-    })
-    readonly property bool radiusAvailable: typeof SettingsData.radiusMode !== "undefined" && typeof SettingsData.fixedRadius !== "undefined"
-    readonly property bool fixedRadiusMode: radiusAvailable && SettingsData.radiusMode === "fixed"
-    readonly property bool screenCornersAvailable: typeof SettingsData.screenCornersEnabled !== "undefined" && typeof SettingsData.screenCornerRadius !== "undefined"
-    readonly property bool shellAccentAvailable: typeof SettingsData.containerSaturation !== "undefined" || typeof SettingsData.buttonColorMode !== "undefined" || typeof SettingsData.controlCenterTileColorMode !== "undefined"
-    readonly property bool surfaceRolesAvailable: typeof SettingsData.hostSurfaceColor !== "undefined" && typeof SettingsData.cardSurfaceColor !== "undefined"
     readonly property bool duxFontWeightAvailable: typeof SettingsData.fontWeight !== "undefined"
     readonly property bool duxFontScaleAvailable: typeof SettingsData.fontScale !== "undefined"
     // Dux 2.0 can write qt5ct/qt6ct/qtengine colour files itself, on every palette
@@ -198,6 +173,7 @@ PluginSettings {
     // What the --probe-qt run found on this machine; drives the route
     // descriptions so the user picks between things that actually exist here.
     property string probeQt6ct: ""
+    property string probeQt6ctLoadable: ""
     property string probeKvantum: ""
     property string probeGtk: ""
     property string probePair: ""
@@ -443,50 +419,6 @@ PluginSettings {
         "value": "tertiary",
         "color": Theme.tertiary
     }]
-    readonly property var shellButtonColorOptions: [{
-        "label": "Primary",
-        "value": "primary"
-    }, {
-        "label": "Primary Container",
-        "value": "primaryContainer"
-    }, {
-        "label": "Secondary",
-        "value": "secondary"
-    }, {
-        "label": "Surface Variant",
-        "value": "surfaceVariant"
-    }]
-    readonly property var shellSurfaceColorOptions: [{
-        "label": "Default",
-        "value": "default"
-    }, {
-        "label": "Surface",
-        "value": "s"
-    }, {
-        "label": "Surface Container",
-        "value": "sc"
-    }, {
-        "label": "Surface High",
-        "value": "sch"
-    }, {
-        "label": "Surface Highest",
-        "value": "schh"
-    }, {
-        "label": "Inverse Surface",
-        "value": "inverseSurface"
-    }, {
-        "label": "Primary Container",
-        "value": "primaryContainer"
-    }, {
-        "label": "Secondary Container",
-        "value": "secondaryContainer"
-    }, {
-        "label": "Tertiary Container",
-        "value": "tertiaryContainer"
-    }, {
-        "label": "Custom",
-        "value": "custom"
-    }]
     readonly property var matugenSchemeLabels: matugenSchemeOptions.map(function(o) {
         return o.label;
     })
@@ -617,6 +549,8 @@ PluginSettings {
             const value = lines[i].slice(idx + 1).trim();
             if (key === "qt6ct")
                 probeQt6ct = value;
+            else if (key === "qt6ct-loadable")
+                probeQt6ctLoadable = value;
             else if (key === "kvantum")
                 probeKvantum = value;
             else if (key === "gtk")
@@ -952,11 +886,20 @@ PluginSettings {
         }
     }
 
+    function reloadAllTabToggles() {
+        const tabs = [appearanceTab, typographyTab, iconsTab, toolkitsTab, targetsTab, backupsTab];
+        for (let i = 0; i < tabs.length; i++) {
+            if (tabs[i] && typeof tabs[i].loadValue === "function")
+                tabs[i].loadValue();
+        }
+    }
+
     Connections {
         function onPluginDataChanged(changedPluginId) {
-            if (changedPluginId === root.pluginId)
+            if (changedPluginId === root.pluginId) {
                 root.reloadPluginValues();
-
+                root.reloadAllTabToggles();
+            }
         }
 
         target: root.pluginService
@@ -1104,36 +1047,42 @@ PluginSettings {
     }
 
     ThemeSyncAppearanceTab {
+        id: appearanceTab
         width: parent.width
         visible: root.currentTab === "appearance"
         root: root
     }
 
     ThemeSyncTypographyTab {
+        id: typographyTab
         width: parent.width
         visible: root.currentTab === "typography"
         root: root
     }
 
     ThemeSyncIconsCursorTab {
+        id: iconsTab
         width: parent.width
         visible: root.currentTab === "icons"
         root: root
     }
 
     ThemeSyncToolkitsTab {
+        id: toolkitsTab
         width: parent.width
         visible: root.currentTab === "toolkits"
         root: root
     }
 
     ThemeSyncTargetsTab {
+        id: targetsTab
         width: parent.width
         visible: root.currentTab === "targets"
         root: root
     }
 
     ThemeSyncBackupsTab {
+        id: backupsTab
         width: parent.width
         visible: root.currentTab === "sync"
         root: root

@@ -3,7 +3,7 @@
   "id": "dmsThemeSync",
   "name": "Dux Theme Sync",
   "description": "Sync Dux Desktop colors, Dux Icons, fonts and cursors with GTK, Qt and KDE. Optional Flatpak, XSettings and terminal support. Automatic sync starts on first load and can update application and session files. Includes snapshots and diagnostics.",
-  "version": "0.21.1",
+  "version": "0.22.0",
   "license": "GPL-3.0-or-later",
   "author": "arqueon",
   "icon": "palette",

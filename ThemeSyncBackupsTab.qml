@@ -82,7 +82,7 @@ Column {
 
         StyledText {
             width: parent.width
-            text: "Keeps this many unnamed snapshots and, separately, the newest Dux .Xresources.backup files. Named snapshots stay pinned. Cursor-file copies are cleaned at plugin startup and every minute, even when automatic theme sync or snapshots are off. To preserve one outside rotation, rename it with a nonnumeric suffix."
+            text: "Keeps this many unnamed snapshots. Named snapshots stay pinned outside rotation. On pre-2.2 shells, legacy .Xresources.backup<timestamp> copies are also trimmed to this limit after cursor changes (Dux 2.2+ maintains a single .Xresources.bak natively)."
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
